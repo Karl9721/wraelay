@@ -10,6 +10,7 @@ use crate::{
     net::Load,
     niri,
     theme::{self, ASH, BONE, EMBER, MOSS, icon},
+    update::{self, Updater},
 };
 use egui::{Align, Align2, ComboBox, Layout, RichText, ScrollArea, Sense, Slider, Ui, vec2};
 use std::path::PathBuf;
@@ -51,7 +52,8 @@ impl Settings {
         self.found = None;
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, cfg: &mut Config) {
+    /// Returns true if the overlay should start again.
+    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, update: &mut Updater) -> bool {
         let found = self.found.get_or_insert_with(|| Found {
             key: niri::shortcut(),
             browsers: guest::browsers(),
@@ -61,10 +63,11 @@ impl Settings {
         theme::tabs(ui, &mut self.view, &[(View::General, "General"), (View::Programs, "Programs"), (View::Check, "Check this computer")]);
         ui.add_space(8.0);
         let before = cfg.clone();
+        let mut restart = false;
         ScrollArea::vertical().id_salt(self.view as u8).auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             match self.view {
-                View::General => general(ui, hub, cfg, found),
+                View::General => restart = general(ui, hub, cfg, found, update),
                 View::Programs => programs(ui, hub, cfg, found),
                 View::Check => checks(ui, cfg, &mut self.checks),
             }
@@ -72,6 +75,7 @@ impl Settings {
         if (&before.game_dir, &before.pob, &before.browser) != (&cfg.game_dir, &cfg.pob, &cfg.browser) {
             self.found = None;
         }
+        restart
     }
 }
 
@@ -84,7 +88,7 @@ fn row(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {
     });
 }
 
-fn general(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, found: &Found) {
+fn general(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, found: &Found, update: &mut Updater) -> bool {
     row(ui, "Key", |ui| {
         match &found.key {
             Some(k) => ui.label(theme::strong(k)),
@@ -137,11 +141,38 @@ fn general(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, found: &Found) {
         Some(p) => theme::small(format!("In use: {}", p.display())),
         None => theme::small("Not found. The campaign window then cannot follow your character."),
     });
+    ui.add_space(6.0);
+    let restart = updates(ui, hub, cfg, update);
     ui.add_space(10.0);
     ui.label(theme::small(format!(
         "Wraelay {}, free software under the GPL 3. Data from poe2db.tw, poe.ninja, pathofexile.com, Path of Building and RePoE. Not affiliated with or endorsed by Grinding Gear Games in any way.",
-        env!("CARGO_PKG_VERSION")
+        update::VERSION
     )));
+    restart
+}
+
+/// Returns true if the player does not want to wait for the new version.
+fn updates(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, update: &mut Updater) -> bool {
+    ui.checkbox(&mut cfg.auto_update, "Install new versions of Wraelay by itself");
+    let mut restart = false;
+    ui.horizontal(|ui| {
+        if update.waiting.is_some() {
+            restart = ui.button("Restart the overlay now").clicked();
+        } else if update.installed() && ui.add_enabled(!update.busy(), egui::Button::new("Update now")).clicked() {
+            update.start();
+        }
+        if ui.button("What is new").clicked() {
+            hub.act.push(Action::Web(update::RELEASES.into()));
+        }
+    });
+    if update.busy() {
+        ui.label(theme::small("Looking for a new version"));
+    } else if !update.installed() {
+        ui.label(theme::small("This copy was not installed, so it does not update itself."));
+    } else if !update.status.is_empty() {
+        ui.label(theme::small(update.status.as_str()));
+    }
+    restart
 }
 
 fn percent(v: &mut f32, max: f32) -> Slider<'_> {

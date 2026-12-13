@@ -33,4 +33,10 @@ mkdir -p dist
 tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(stat -c %Y Cargo.lock)" -cf - "$name" |
   xz -9e -T1 > "dist/$name.tar.xz"
 (cd dist && sha256sum "$name.tar.xz" > "$name.tar.xz.sha256" && cat "$name.tar.xz.sha256")
-ls -lh "dist/$name.tar.xz"
+# What the program itself downloads when it updates.
+describe() { echo "{\"sha256\": \"$(sha256sum < "$1" | cut -d' ' -f1)\", \"size\": $(stat -c %s "$1")}"; }
+gzip -9nc "$program" > dist/wraelay.gz
+gzip -9nc "$pob" > dist/rusty-path-of-building.gz
+echo "{\"version\": \"$version\", \"program\": $(describe "$program"), \"pob\": $(describe "$pob")}" > dist/update.json
+cat dist/update.json
+ls -lh "dist/$name.tar.xz" dist/*.gz

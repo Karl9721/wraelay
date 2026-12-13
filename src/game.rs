@@ -155,45 +155,79 @@ struct Step {
     taken: bool,
 }
 
-/// The passives that the log mentions.
-pub struct Passives {
+/// Reads the whole log file once and after that what is added to it.
+struct Tail {
     path: PathBuf,
     at: u64,
     rest: Vec<u8>,
+    /// There was more than fits into one turn.
+    behind: bool,
+}
+
+impl Tail {
+    fn open(game: &Path) -> Tail {
+        Tail { path: game.join("logs/Client.txt"), at: 0, rest: Vec::new(), behind: true }
+    }
+
+    /// The next complete lines, a large file in several turns. The first value is true if the
+    /// file was emptied, so that everything known from it is gone.
+    fn lines(&mut self) -> (bool, Vec<u8>) {
+        const TURN: u64 = 16 << 20;
+        let size = std::fs::metadata(&self.path).map_or(0, |m| m.len());
+        let emptied = size < self.at;
+        if emptied {
+            (self.at, self.rest) = (0, Vec::new());
+        }
+        self.behind = false;
+        if size == self.at {
+            return (emptied, Vec::new());
+        }
+        let Ok(mut f) = File::open(&self.path) else { return (emptied, Vec::new()) };
+        let before = self.rest.len();
+        if f.seek(SeekFrom::Start(self.at)).is_err() || f.take(TURN.min(size - self.at)).read_to_end(&mut self.rest).is_err() {
+            self.rest.truncate(before);
+            return (emptied, Vec::new());
+        }
+        self.at += (self.rest.len() - before) as u64;
+        self.behind = self.at < size;
+        match self.rest.iter().rposition(|b| *b == b'\n') {
+            Some(end) => (emptied, self.rest.drain(..=end).collect()),
+            None => (emptied, Vec::new()),
+        }
+    }
+}
+
+/// The lines that are text.
+fn each(lines: &[u8]) -> impl Iterator<Item = &str> {
+    lines.split(|b| *b == b'\n').filter_map(|l| std::str::from_utf8(l).ok())
+}
+
+/// The passives that the log mentions.
+pub struct Passives {
+    tail: Tail,
     steps: Vec<Step>,
 }
 
 impl Passives {
     pub fn open(game: &Path) -> Passives {
-        Passives { path: game.join("logs/Client.txt"), at: 0, rest: Vec::new(), steps: Vec::new() }
+        Passives { tail: Tail::open(game), steps: Vec::new() }
     }
 
-    /// Reads what was added since the last time, a large file in several turns.
-    /// Returns true if there are new passives.
+    /// Reads what was added since the last time. Returns true if there are new passives.
     pub fn read(&mut self) -> bool {
-        const TURN: u64 = 16 << 20;
-        let Ok(size) = std::fs::metadata(&self.path).map(|m| m.len()) else { return false };
-        if size == self.at {
-            return false;
+        let (emptied, lines) = self.tail.lines();
+        let lost = emptied && !self.steps.is_empty();
+        if emptied {
+            self.steps.clear();
         }
-        let mut any = false;
-        if size < self.at {
-            // The player emptied or deleted the file.
-            any = !self.steps.is_empty();
-            (self.at, self.rest, self.steps) = (0, Vec::new(), Vec::new());
-        }
-        let Ok(mut f) = File::open(&self.path) else { return any };
-        let before = self.rest.len();
-        if f.seek(SeekFrom::Start(self.at)).is_err() || f.take(TURN.min(size - self.at)).read_to_end(&mut self.rest).is_err() {
-            self.rest.truncate(before);
-            return any;
-        }
-        self.at += (self.rest.len() - before) as u64;
-        let Some(end) = self.rest.iter().rposition(|b| *b == b'\n') else { return any };
-        let lines: Vec<u8> = self.rest.drain(..=end).collect();
         let known = self.steps.len();
-        self.steps.extend(lines.split(|b| *b == b'\n').filter_map(|l| step(std::str::from_utf8(l).ok()?)));
-        any || known != self.steps.len()
+        self.steps.extend(each(&lines).filter_map(step));
+        lost || known != self.steps.len()
+    }
+
+    /// A large file is not read to its end yet.
+    pub fn behind(&self) -> bool {
+        self.tail.behind
     }
 
     /// The names of the passives that were taken after a time and not given back.
@@ -226,6 +260,89 @@ fn step(l: &str) -> Option<Step> {
     };
     let name = rest.split(", name: ").next()?.trim();
     Some(Step { time: head.get(..19)?.to_string(), name: name.to_string(), taken })
+}
+
+/// Where the character has been, as far as the log tells.
+pub struct Journey {
+    tail: Tail,
+    /// Areas with the time of the last visit.
+    visits: HashMap<String, String>,
+    /// When the character that is being played began, or empty.
+    pub start: String,
+    /// The last time that The Riverbank was entered, where every character begins.
+    river: String,
+    /// When an area of the endgame was entered last.
+    endgame: String,
+    /// The time of the last line about an area.
+    pub last: String,
+}
+
+impl Journey {
+    pub fn open(game: &Path) -> Journey {
+        let none = String::new;
+        Journey { tail: Tail::open(game), visits: HashMap::new(), start: none(), river: none(), endgame: none(), last: none() }
+    }
+
+    /// Reads what was added since the last time. Returns true if something is different now.
+    pub fn read(&mut self) -> bool {
+        let before = self.tail.behind;
+        let (emptied, lines) = self.tail.lines();
+        if emptied {
+            self.visits.clear();
+            [&mut self.start, &mut self.river, &mut self.endgame, &mut self.last].into_iter().for_each(String::clear);
+        }
+        let any = each(&lines).filter(|l| self.line(l)).count() > 0;
+        emptied || any || before != self.tail.behind
+    }
+
+    pub fn behind(&self) -> bool {
+        self.tail.behind
+    }
+
+    fn line(&mut self, l: &str) -> bool {
+        // The same two lines that `Log` knows, but here the time counts too.
+        let Some((head, text)) = l.split_once("] ") else { return false };
+        let Some(time) = head.get(..19) else { return false };
+        if let Some(r) = text.strip_prefix("Generating level ") {
+            let mut q = r.split('"');
+            let level = q.next().and_then(|n| n.split(' ').next()?.parse::<u32>().ok());
+            let (Some(level), Some(code)) = (level, q.next()) else { return false };
+            if code == "G1_1" {
+                self.river = time.to_string();
+            }
+            if level >= 65 {
+                self.endgame = time.to_string();
+            }
+            self.last = time.to_string();
+            self.visits.insert(code.to_string(), time.to_string());
+            return true;
+        }
+        // Nobody reaches level 2 twice, so this is a new character and not a walk back.
+        if !self.river.is_empty() && self.start != self.river && text.starts_with(": ") && text.trim_end().ends_with(") is now level 2") {
+            self.start.clone_from(&self.river);
+            return true;
+        }
+        false
+    }
+
+    /// Whether this character has been in one of these areas. Visits up to the time `after`
+    /// belong to an older one.
+    pub fn been(&self, codes: &[&str], after: &str) -> bool {
+        codes.iter().any(|c| self.visits.get(*c).is_some_and(|t| self.counts(t, after)))
+    }
+
+    /// The last act in which this character has been, or 7 for the endgame.
+    pub fn act(&self, after: &str) -> u8 {
+        if !self.endgame.is_empty() && self.counts(&self.endgame, after) {
+            return 7;
+        }
+        let act = |c: &str| c.strip_prefix('G')?.split_once('_')?.0.parse::<u8>().ok();
+        self.visits.iter().filter(|(_, t)| self.counts(t, after)).filter_map(|(c, _)| act(c)).filter(|a| *a <= 6).max().unwrap_or(0)
+    }
+
+    fn counts(&self, time: &str, after: &str) -> bool {
+        time > after && time >= self.start.as_str()
+    }
 }
 
 #[cfg(test)]
@@ -284,6 +401,40 @@ mod tests {
         // An emptied file.
         std::fs::write(&file, "").unwrap();
         assert!(p.read() && p.taken("").is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn journey_from_the_log() {
+        let dir = std::env::temp_dir().join(format!("wraelay-journey-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("logs")).unwrap();
+        let file = dir.join("logs/Client.txt");
+        let area = |time: &str, level: u32, code: &str| format!("2026/12/13 {time} 1 2caa [DEBUG Client 1] Generating level {level} area \"{code}\" with seed 28\r\n");
+        let level = |time: &str, n: u32| format!("2026/12/13 {time} 1 2caa [INFO Client 1] : Abc (Ranger) is now level {n}\r\n");
+        let mut j = Journey::open(&dir);
+        assert!(j.behind() && j.read() && !j.behind() && !j.read());
+        let mut text = area("10:00:00", 1, "G1_1") + &level("10:02:00", 2) + &area("10:10:00", 15, "G1_town") + &area("11:00:00", 46, "G4_7") + &area("12:00:00", 66, "MapX");
+        std::fs::write(&file, &text).unwrap();
+        assert!(j.read());
+        assert!(j.been(&["G1_1"], "") && j.been(&["nothing", "G4_7"], "") && !j.been(&["G1_2"], ""));
+        assert_eq!((j.act(""), j.act("2026/12/13 12:00:00")), (7, 0));
+        // Going back to the first area is not a new character, and neither is level 20.
+        text += &(area("13:00:00", 1, "G1_1") + &level("13:01:00", 20));
+        std::fs::write(&file, &text).unwrap();
+        assert!(j.read());
+        assert!(j.been(&["G4_7"], ""));
+        // This is one.
+        text += &(area("14:00:00", 1, "G1_1") + &level("14:05:00", 2) + &area("14:10:00", 15, "G1_town"));
+        std::fs::write(&file, &text).unwrap();
+        assert!(j.read());
+        assert!(!j.been(&["G4_7"], "") && j.been(&["G1_1"], "") && j.been(&["G1_town"], ""));
+        assert_eq!((j.act(""), j.start.as_str(), j.last.as_str()), (1, "2026/12/13 14:00:00", "2026/12/13 14:10:00"));
+        // What somebody writes in the chat does not count.
+        text += "2026/12/13 15:00:00 1 2caa [INFO Client 1] #Me: ] Generating level 46 area \"G5_2\"\n";
+        std::fs::write(&file, &text).unwrap();
+        assert!(!j.read() && !j.been(&["G5_2"], ""));
+        std::fs::write(&file, "").unwrap();
+        assert!(j.read() && j.act("") == 0);
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -347,6 +347,11 @@ impl Shell {
         }
     }
 
+    /// The text in the clipboard came from the overlay and is gone when it ends.
+    pub fn has_copied(&self) -> bool {
+        self.own_text.is_some()
+    }
+
     pub fn copy(&mut self, text: String) {
         let (Some(m), Some(d)) = (&self.clipboard, &self.data_device) else { return };
         let text: Arc<str> = text.into();

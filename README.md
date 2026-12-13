@@ -14,14 +14,15 @@ What is in it:
 | Build | Imports a build from a Path of Building code or link, plans the passive tree, shows gear, gems and stats, and opens the full Path of Building |
 | Item check | Reads an item that you copied in the game and finds what similar ones cost on the official trade site |
 | Exchange | Prices of currency and unique items from [poe.ninja](https://poe.ninja/poe2), and a calculator |
-| Campaign | A checklist of all permanent bonuses. It follows your character through the areas |
+| Campaign | Shows which boss or area comes next in the story, and a checklist of all permanent bonuses. It follows your character through the areas |
 | Regex | Makes search strings for waystones, tablets and gear that you paste into the stash search |
 | Notes | Notes and timers. Like every window, it can stay visible above the game |
 | Web | Any website above the game, in a browser of your own with its own profile |
 | Settings | Size, darkness, league, browser, and a check of this computer |
 
 It is one file that runs on every x86_64 Linux, needs no root rights and uses no processor time while
-it is closed. It is free software (GPL 3) and has no ads, no account and no telemetry.
+it is closed. It is free software (GPL 3) and has no ads, no account and no telemetry. It keeps
+itself [up to date](#update).
 
 Contents: [Requirements](#requirements), [Installation](#installation),
 [Setting it up with an AI assistant](#setting-it-up-with-an-ai-assistant), [Use](#use),
@@ -59,12 +60,12 @@ is short.
 
 ## Installation
 
-1. Download `wraelay-1.0.1-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
+1. Download `wraelay-1.0.2-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
    it, anywhere:
 
    ```sh
-   tar -xf wraelay-1.0.1-linux-x86_64.tar.xz
-   cd wraelay-1.0.1-linux-x86_64
+   tar -xf wraelay-1.0.2-linux-x86_64.tar.xz
+   cd wraelay-1.0.2-linux-x86_64
    ```
 
 2. Run the installer inside your niri session, as your normal user and without `sudo`:
@@ -163,7 +164,7 @@ Steps, each with its check:
 
    | Command | Expected |
    | --- | --- |
-   | `~/.local/bin/wraelay version` | `wraelay 1.0.1` |
+   | `~/.local/bin/wraelay version` | `wraelay 1.0.2`, or newer |
    | `niri validate` | `config is valid` |
    | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass` |
    | `~/.local/bin/wraelay show; sleep 1; ~/.local/bin/wraelay status` | `running (process …, … MB), open` |
@@ -268,9 +269,19 @@ understands sums such as `12*35+4`. A double click opens the page of the item.
 
 ### Campaign
 
-Tick off the permanent bonuses: passive points, spirit, resistances and so on. The overlay reads the
-log file of the game, so it knows the area you are in and marks it, and it warns when an area is too
-low for full experience. "New character" clears the list.
+"Next" at the top says which boss or area comes next in the story of all six acts, where it is, and
+what to do with what you find there. Where the game lets you choose the order, it shows all choices. Pin
+the window to see only this and the bonuses that are still missing while you play.
+
+The overlay reads the log file of the game for this. The log says which areas you enter, but not which
+quests you have or when a boss dies. So a step is ticked when you get to an area that comes after it.
+Until then, or when a guess is wrong, click the step to tick it or to take the tick away. This can
+happen when you visit a friend who is further in the story, or change between two characters. A new
+character is noticed at level 2.
+
+Below that you tick off the permanent bonuses yourself: passive points, spirit, resistances and so on.
+The bonus of the area that you are in is marked, and the window warns when an area is too low for full
+experience. "New character" clears both lists.
 
 ### Regex
 
@@ -308,6 +319,7 @@ the overlay with the new values.
 | `pob` | `""` | Path of Building program. Empty: the one that came with Wraelay |
 | `embed` | `true` | Show websites and Path of Building inside the overlay. `false`: as normal windows |
 | `pause_programs` | `true` | Pause those programs while the overlay is closed |
+| `auto_update` | `true` | Install new versions by itself, see [Update](#update) |
 | `links` | | The list in the Web window: `[{"name": "poe2db", "url": "https://poe2db.tw/us/"}]` |
 
 ## Command line
@@ -324,6 +336,8 @@ wraelay status           say whether the overlay is running
 wraelay quit             end it completely
 wraelay install [--key Mod+G | --no-key]
 wraelay uninstall [--purge]
+wraelay update           install the newest version now
+wraelay update --back    return to the version before the last update
 wraelay doctor [--json]  check whether this computer has everything
 wraelay version
 ```
@@ -342,6 +356,7 @@ Mod+N { spawn "/home/YOU/.local/bin/wraelay" "toggle" "notes"; }
 | --- | --- |
 | `~/.local/bin/wraelay` | the program |
 | `~/.local/share/wraelay/rusty-path-of-building` | Path of Building |
+| `~/.local/share/wraelay/wraelay-previous` | the version before the last update |
 | `~/.local/share/wraelay/browser-*` | the browser profile of the overlay |
 | `~/.config/wraelay/config.json` | settings |
 | `~/.local/state/wraelay/state.json` | notes, builds, timers, checklist, window positions |
@@ -352,19 +367,28 @@ Mod+N { spawn "/home/YOU/.local/bin/wraelay" "toggle" "notes"; }
 
 ## Update
 
+From version 1.0.2 on, Wraelay updates itself. While it runs, it asks GitHub every three hours whether
+there is a new release. It downloads that in the background, compares its checksum, and tries whether it
+runs on this computer. Only then it replaces the program. The new version starts when the overlay was
+closed for ten minutes and no program or pinned page is open in it, or the next time you log in. The
+first time you open it, it says what is new. Settings, notes, builds, window positions and the key stay.
+
+* Now instead of later: Settings, "Update now", or `~/.local/bin/wraelay update`
+* Back to the version before: `~/.local/bin/wraelay update --back`. This also switches automatic updates
+  off
+* Never by itself: switch off "Install new versions of Wraelay by itself" in Settings
+
+The checksum comes from the same place as the program. It protects against damaged downloads, but
+whoever controls the GitHub account of this project controls the updates. Switch them off if you would
+rather look at every version first.
+
+From 1.0.0 or 1.0.1, or if you want to do it by hand:
+
 1. Download the newest `wraelay-VERSION-linux-x86_64` archive from the [newest release](https://github.com/Karl9721/wraelay/releases/latest).
 2. Unpack it and open a terminal in the unpacked folder.
-3. Run the installer again:
-
-   ```sh
-   ./wraelay install
-   ```
-
+3. Run the installer again: `./wraelay install`
 4. Press the key. The installer closed the old overlay, so this starts the new version.
 5. Check it: `~/.local/bin/wraelay version`
-
-Your settings, notes, builds, window positions and your key stay as they are. The installer replaces
-only the program, Path of Building and the menu entry.
 
 ## Removal
 
@@ -393,6 +417,8 @@ computer".
 | The campaign window does not follow | Settings must show the folder of the game. The log appears after the first start of the game: `logs/Client.txt` |
 | Path of Building does not open | `~/.local/state/wraelay/pob.log` has its messages. `vulkaninfo --summary` must list a graphics card |
 | A website does not open inside | `~/.local/state/wraelay/browser.log` has the messages of the browser. Choose another browser in Settings, "Programs" |
+| It does not update itself | Settings shows why under "Install new versions". Only the installed program does it, not one that was started from the unpacked folder |
+| A new version makes trouble | `~/.local/bin/wraelay update --back`, and please [report it](#report-a-problem) |
 | Text is too small or too big | Settings, "General", "Size" |
 | It behaves strangely after an update of the game | New items appear on poe2db by themselves. The passive tree and the modifier lists are built in: get a newer version, or see [Building it yourself](#building-it-yourself) |
 | Start from zero | `wraelay quit`, then delete `~/.config/wraelay`, `~/.local/state/wraelay` and `~/.cache/wraelay` |
@@ -419,7 +445,8 @@ tools that many players use work in the same way. Grinding Gear Games does not a
 officially, and neither this one.
 
 Wraelay talks only to the sites that it shows: poe2db.tw, poe.ninja and pathofexile.com, and to a build
-site when you import a link from it. It sends what you search for and nothing about you.
+site when you import a link from it. It also asks github.com for new versions. It sends what you search
+for and nothing about you.
 
 ## Limits
 
@@ -456,7 +483,9 @@ After a big patch of the game, `data/update.sh 1_0` fetches the newest passive t
 and the index of poe2db into `assets/`. The number is the newest folder in
 [TreeData](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/dev/src/TreeData).
 
-`tools/build-pob.sh` builds the Path of Building program, and `tools/package.sh` makes the archive.
+`tools/build-pob.sh` builds the Path of Building program, and `tools/package.sh` makes the archive and
+the three files that the automatic update needs: `update.json`, `wraelay.gz` and
+`rusty-path-of-building.gz`. All of them belong to the release.
 
 ## How it works
 
@@ -482,9 +511,9 @@ passes everything on to the compositor, but turns its window into another surfac
 | `poe2db.rs`, `page.rs`, `reader.rs` | index, pages and how they are shown |
 | `build.rs`, `pob.rs`, `tree.rs`, `treeview.rs` | builds, codes, passive tree |
 | `item.rs`, `check.rs`, `trade.rs` | item text, item check, trade site |
-| `prices.rs`, `market.rs`, `campaign.rs`, `game.rs`, `regex.rs`, `notes.rs`, `web.rs` | the other tools |
+| `prices.rs`, `market.rs`, `campaign.rs`, `route.rs`, `game.rs`, `regex.rs`, `notes.rs`, `web.rs` | the other tools |
 | `embed.rs`, `guest.rs` | programs inside the overlay |
-| `config.rs`, `settings.rs`, `doctor.rs`, `install.rs`, `niri.rs`, `net.rs`, `sys.rs` | settings, checks, installer, network |
+| `config.rs`, `settings.rs`, `doctor.rs`, `install.rs`, `update.rs`, `niri.rs`, `net.rs`, `sys.rs` | settings, checks, installer, updates, network |
 
 ## Licences and thanks
 

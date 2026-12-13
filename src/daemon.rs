@@ -4,7 +4,7 @@ use crate::{
     app::App,
     ipc,
     raster::Renderer,
-    sys,
+    sys, update,
     wl::{self, Placement, Shell, Surface},
 };
 use egui::{Event, Key, Modifiers, Pos2, Rect, Vec2, pos2, vec2};
@@ -106,7 +106,29 @@ pub fn run(first: &str) -> Result<(), String> {
     d.app.command(first);
     let result = d.run_loop(&server, &mut queue);
     d.app.shut_down();
-    result
+    let again = d.app.restart.take();
+    drop((d, queue, server));
+    match again {
+        Some(cmd) if result.is_ok() => Err(update::restart(cmd)),
+        _ => result,
+    }
+}
+
+/// Does everything up to the first picture without showing or saving anything.
+pub fn selftest() -> Result<(), String> {
+    let (_shell, _queue) = Shell::connect()?;
+    let ctx = egui::Context::default();
+    let mut app = App::new(&ctx);
+    let size = vec2(1920.0, 1080.0);
+    let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), ..Default::default() };
+    let mut renderer = Renderer::default();
+    for _ in 0..2 {
+        let out = ctx.run_ui(input(), |ui| app.ui(ui));
+        renderer.update_textures(&out.textures_delta);
+        let prims = ctx.tessellate(out.shapes, out.pixels_per_point);
+        renderer.prepare(&prims, (1920, 1080), 1.0, Vec2::ZERO);
+    }
+    Ok(())
 }
 
 impl Daemon {
@@ -114,7 +136,10 @@ impl Daemon {
         let gone = |e: &dyn std::fmt::Display| format!("the connection to the compositor ended: {e}");
         loop {
             queue.dispatch_pending(&mut self.shell).map_err(|e| gone(&e))?;
-            if QUIT.load(Relaxed) || self.app.quit {
+            if matches!(self.view, View::Hidden | View::Pins(_)) && self.app.may_restart(self.shell.has_copied()) {
+                self.app.restart = Some("");
+            }
+            if QUIT.load(Relaxed) || self.app.quit || self.app.restart.is_some() {
                 return Ok(());
             }
             self.shell.tick_repeat();
@@ -179,7 +204,8 @@ impl Daemon {
         };
         let late = if let View::Leaving(t) = self.view { Some(t.saturating_duration_since(now)) } else { None };
         let pins = self.pins_after.filter(|t| *t > now).map(|t| t - now);
-        [draw, late, pins, self.shell.repeat_in(), self.app.next_wake()].into_iter().flatten().min()
+        let restart = if self.app.open { None } else { self.app.restart_in(self.shell.has_copied()) };
+        [draw, late, pins, restart, self.shell.repeat_in(), self.app.next_wake()].into_iter().flatten().min()
     }
 
     fn scale_ui(&self) -> f32 {

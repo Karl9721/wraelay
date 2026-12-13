@@ -56,12 +56,17 @@ pub enum Count {
     Everything,
 }
 
-pub const LOOK_EVERY: Duration = Duration::from_secs(1);
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 impl BuildTool {
+    /// How long it takes until the log should be read again.
+    pub fn look_in(&self) -> Duration {
+        if self.log.as_ref().is_some_and(Passives::behind) { Duration::from_millis(30) } else { LOOK_EVERY }
+    }
+
     /// Follows the log of the game while the window is visible.
     pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>, after: &str) -> bool {
-        if self.looked.is_some_and(|t| t.elapsed() < LOOK_EVERY) {
+        if self.looked.is_some_and(|t| t.elapsed() < self.look_in()) {
             return false;
         }
         self.looked = Some(Instant::now());

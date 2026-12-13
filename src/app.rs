@@ -1,8 +1,8 @@
 //! What the overlay shows: the search field on top, the dock at the bottom, windows in between.
 
 use crate::{
-    build::{self, BuildTool},
-    campaign::{self, Campaign as CampaignTool},
+    build::BuildTool,
+    campaign::Campaign as CampaignTool,
     check::ItemTool,
     config::{Store, Win},
     game,
@@ -16,6 +16,7 @@ use crate::{
     settings::Settings as SettingsTool,
     sys,
     theme::{self, ASH, BASALT, BONE, CANDLE, SEAM, icon, solid},
+    update::{self, Updater},
     web::Web as WebTool,
 };
 use egui::{
@@ -103,6 +104,9 @@ impl Tool {
 pub struct App {
     pub open: bool,
     pub quit: bool,
+    /// Start the updated program, with this command.
+    pub restart: Option<&'static str>,
+    pub update: Updater,
     pub store: Store,
     hub: Hub,
     ctx: Context,
@@ -157,6 +161,8 @@ impl App {
         App {
             open: false,
             quit: false,
+            restart: None,
+            update: Updater::default(),
             hub: Hub::new(),
             ctx: ctx.clone(),
             changed: true,
@@ -196,6 +202,7 @@ impl App {
             return String::new();
         }
         self.changed = true;
+        self.update.used = Instant::now();
         self.asked = !rest.is_empty() || verb == "pob";
         match verb {
             "toggle" if rest.is_empty() => self.open = !self.open,
@@ -241,12 +248,37 @@ impl App {
         self.guests.iter_mut().for_each(|g| g.show(true));
         self.settings.forget();
         self.save_at = Instant::now() + SAVE_EVERY;
+        let state = &mut self.store.state;
+        if state.version != update::VERSION {
+            // Without a version, but with windows, it was one from before 1.0.2.
+            if update::newer(update::VERSION, &state.version) || state.version.is_empty() && !state.windows.is_empty() {
+                let text = format!("Wraelay {} is here. {}", update::VERSION, update::NEWS);
+                self.notice = Some((text, Instant::now() + Duration::from_secs(12)));
+            }
+            state.version = update::VERSION.into();
+        }
         if let Some(p) = self.store.take_problem() {
             self.notice = Some((p, Instant::now() + Duration::from_secs(12)));
         }
     }
 
+    /// Whether nobody would notice if the overlay started again now.
+    pub fn may_restart(&self, copied: bool) -> bool {
+        self.restart_in(copied).is_some_and(|t| t.is_zero())
+    }
+
+    /// How long until the installed update may start, if there is one and nothing is in its way.
+    pub fn restart_in(&self, copied: bool) -> Option<Duration> {
+        // A restart closes programs and pages, so it waits while one of them is in use.
+        let page = self.pages.iter().any(|p| self.store.state.windows.get(&p.key).is_some_and(|w| w.pinned));
+        if self.open || page || !self.guests.is_empty() || !self.rung.is_empty() {
+            return None;
+        }
+        self.update.restart_in(copied)
+    }
+
     pub fn closed(&mut self) {
+        self.update.used = Instant::now();
         self.guests.iter_mut().for_each(|g| g.show(false));
         Popup::close_all(&self.ctx);
         self.store.save();
@@ -289,6 +321,7 @@ impl App {
             any = true;
         }
         any |= self.settings.poll();
+        any |= self.update.poll(self.store.cfg.auto_update);
         if self.game_dir != self.store.cfg.game_dir {
             self.game_dir.clone_from(&self.store.cfg.game_dir);
             self.campaign.forget();
@@ -304,7 +337,7 @@ impl App {
         any |= before != self.rung.len() || (self.visible(Notes) && self.store.state.timers.iter().any(|t| t.ends.is_some()));
         if self.visible(Campaign) {
             let dir = &self.store.cfg.game_dir;
-            any |= self.campaign.follow(|| game::dir(dir));
+            any |= self.campaign.follow(|| game::dir(dir), &mut self.store.state.story);
         }
         if self.visible(Build) {
             let dir = &self.store.cfg.game_dir;
@@ -422,11 +455,12 @@ impl App {
     pub fn next_wake(&self) -> Option<Duration> {
         let notice = self.notice.as_ref().map(|(_, t)| t.saturating_duration_since(Instant::now()));
         let rest = self.guests.iter().filter_map(Guest::rest_in).min();
-        let log = self.visible(Campaign).then_some(campaign::LOOK_EVERY);
-        let passives = self.visible(Build).then_some(build::LOOK_EVERY);
+        let log = self.visible(Campaign).then(|| self.campaign.look_in());
+        let passives = self.visible(Build).then(|| self.build.look_in());
         let timer = notes::next(&self.store.state.timers, self.visible(Notes));
         let rung = self.rung.iter().map(|(_, t)| t.saturating_duration_since(Instant::now())).min();
-        [notice, rest, log, passives, timer, rung].into_iter().flatten().min()
+        let update = self.update.next_wake(self.store.cfg.auto_update);
+        [notice, rest, log, passives, timer, rung, update].into_iter().flatten().min()
     }
 
     /// The game scales its interface with the height of the screen, so the overlay does too,
@@ -824,11 +858,15 @@ impl App {
             window(ctx, Id::new(t.key()), &mut win, look, |ui| match t {
                 Item => self.item.ui(ui, &mut self.hub),
                 Exchange => self.market.ui(ui, &mut self.hub, pins),
-                Campaign => self.campaign.ui(ui, &mut self.hub, &mut self.store.state.campaign, pins),
+                Campaign => self.campaign.ui(ui, &mut self.hub, &mut self.store.state.campaign, &mut self.store.state.story, pins),
                 Regex => self.regex.ui(ui, &mut self.hub, &mut self.store.state.regex, pins),
                 Notes => self.notes.ui(ui, &mut self.store.state, pins),
                 Web => self.web.ui(ui, &mut self.hub, &mut self.store.cfg),
-                Settings => self.settings.ui(ui, &mut self.hub, &mut self.store.cfg),
+                Settings => {
+                    if self.settings.ui(ui, &mut self.hub, &mut self.store.cfg, &mut self.update) {
+                        self.restart = Some("show settings");
+                    }
+                }
                 Build => self.build.ui(ui, &mut self.hub, &mut self.store.state.builds, &mut self.store.state.build, &mut self.store.state.passives_after, pins),
             });
             *self.win(t.key()) = win;

@@ -20,7 +20,6 @@ static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::Agent::config_builder()
         .user_agent(concat!("wraelay/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .build()
         .into()
@@ -56,6 +55,15 @@ pub fn host(url: &str) -> &str {
 
 /// One request without cache. `json` turns it into a POST.
 pub fn request(url: &str, json: Option<&str>) -> Result<Reply, String> {
+    exchange(url, json, Duration::from_secs(30))
+}
+
+/// A large file, which may take its time.
+pub fn download(url: &str) -> Result<Vec<u8>, String> {
+    exchange(url, None, Duration::from_secs(15 * 60))?.ok(url)
+}
+
+fn exchange(url: &str, json: Option<&str>, limit: Duration) -> Result<Reply, String> {
     let fail = |e: ureq::Error| match e {
         ureq::Error::Timeout(_) => format!("{} did not answer in time", host(url)),
         ureq::Error::HostNotFound | ureq::Error::Io(_) | ureq::Error::ConnectionFailed => {
@@ -64,8 +72,8 @@ pub fn request(url: &str, json: Option<&str>) -> Result<Reply, String> {
         e => format!("{}: {e}", host(url)),
     };
     let r = match json {
-        Some(body) => AGENT.post(url).header("Content-Type", "application/json").send(body),
-        None => AGENT.get(url).call(),
+        Some(body) => AGENT.post(url).config().timeout_global(Some(limit)).build().header("Content-Type", "application/json").send(body),
+        None => AGENT.get(url).config().timeout_global(Some(limit)).build().call(),
     };
     let mut r = r.map_err(fail)?;
     let mut body = Vec::new();

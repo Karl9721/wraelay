@@ -25,12 +25,14 @@ mod prices;
 mod raster;
 mod reader;
 mod regex;
+mod route;
 mod settings;
 mod sys;
 mod theme;
 mod trade;
 mod tree;
 mod treeview;
+mod update;
 mod web;
 mod wl;
 
@@ -57,6 +59,8 @@ Wraelay, an overlay for Path of Exile 2
 
   wraelay install [--key Mod+G | --no-key]
   wraelay uninstall [--purge]
+  wraelay update           install the newest version now
+  wraelay update --back    return to the version before the last update
   wraelay doctor [--json]  check whether this computer has everything
   wraelay version
 
@@ -84,6 +88,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         Some("daemon") => daemon::run(&rest.join(" "))?,
         Some("install") => install::install(rest)?,
         Some("uninstall") => install::uninstall(rest)?,
+        Some("update") => update::command(rest)?,
+        // A new version must pass this before it replaces the old one.
+        Some("selftest") => {
+            daemon::selftest()?;
+            println!("ok");
+        }
         Some("doctor") => {
             let all = doctor::run(&config::Store::load().cfg);
             if rest.iter().any(|a| a == "--json") {

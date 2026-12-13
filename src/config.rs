@@ -1,6 +1,6 @@
 //! Settings (`~/.config/wraelay/config.json`) and remembered state (`~/.local/state/wraelay/state.json`).
 
-use crate::{guest, sys, tree::Plan};
+use crate::{guest, route::Marks, sys, tree::Plan};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -32,6 +32,8 @@ pub struct Config {
     pub embed: bool,
     /// Pause those programs while the overlay is closed, so they cost no processor time.
     pub pause_programs: bool,
+    /// Install new versions from GitHub without asking.
+    pub auto_update: bool,
     pub links: Vec<Link>,
 }
 
@@ -56,6 +58,7 @@ impl Default for Config {
             pob: String::new(),
             embed: true,
             pause_programs: true,
+            auto_update: true,
             links: vec![
                 link("poe2db", "https://poe2db.tw/us/"),
                 link("Trade", "https://www.pathofexile.com/trade2"),
@@ -115,6 +118,8 @@ pub struct State {
     pub starred: Vec<String>,
     pub notes: String,
     pub campaign: BTreeSet<String>,
+    /// Steps of the story that were ticked by hand.
+    pub story: Marks,
     pub timers: Vec<Countdown>,
     pub builds: Vec<SavedBuild>,
     /// Which build is shown.
@@ -124,6 +129,8 @@ pub struct State {
     pub regex: Vec<Saved>,
     /// Size of the screen in logical pixels when the overlay was last open.
     pub screen: Option<[f32; 2]>,
+    /// The version that ran last, to tell about an update.
+    pub version: String,
 }
 
 fn config_path() -> PathBuf {

@@ -1,6 +1,6 @@
 //! Copies the overlay into the home folder, binds the key, and undoes all of that again.
 
-use crate::{guest, ipc, niri, sys};
+use crate::{guest, ipc, niri, sys, update};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -18,11 +18,11 @@ const ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 6
 </svg>
 "##;
 
-fn program() -> PathBuf {
+pub fn program() -> PathBuf {
     sys::home().join(".local/bin/wraelay")
 }
 
-fn pob() -> PathBuf {
+pub fn pob() -> PathBuf {
     sys::data_home().join("wraelay").join(POB_FILE)
 }
 
@@ -131,7 +131,7 @@ pub fn uninstall(args: &[String]) -> Result<(), String> {
         Err(e) => println!("WARN  {e}"),
     }
     let data = sys::data_home().join("wraelay");
-    for f in [program(), pob(), menu_entry(), icon()] {
+    for f in [program(), pob(), update::previous(), menu_entry(), icon()] {
         if fs::remove_file(&f).is_ok() {
             println!("ok    Removed {}", f.display());
         }

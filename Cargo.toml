@@ -1,6 +1,6 @@
 [package]
 name = "wraelay"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 rust-version = "1.92"
 description = "Path of Exile 2 overlay for niri and other wlr-layer-shell Wayland compositors"
@@ -26,6 +26,8 @@ scraper = { version = "0.29", default-features = false }
 ureq = { version = "3.6", default-features = false, features = ["rustls", "gzip"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "webp", "jpeg"] }
 flate2 = "1"
+# the sum of downloaded updates; rustls uses it anyway
+ring = "0.17"
 base64 = "0.22"
 roxmltree = { version = "0.21", default-features = false, features = ["std", "positions"] }
 libc = "0.2"

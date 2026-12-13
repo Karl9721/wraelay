@@ -1,8 +1,10 @@
-//! Campaign: the permanent rewards that are easy to miss, and where the character is now.
+//! Campaign: what comes next in the story, the permanent rewards that are easy to miss, and
+//! where the character is now.
 
 use crate::{
-    game::{AREAS, Log},
+    game::{AREAS, Journey, Log},
     hub::Hub,
+    route::{self, Marks, STEPS},
     theme::{self, ASH, BONE, CANDLE, MOSS, SLATE, icon},
 };
 use egui::{Align2, Color32, Rect, RichText, ScrollArea, Sense, Ui, pos2, vec2};
@@ -73,6 +75,7 @@ const REWARDS: &[Reward] = &[
 
 pub struct Campaign {
     log: Option<Log>,
+    journey: Option<Journey>,
     looked: Option<Instant>,
     act: u8,
     /// The last area for which the act was changed automatically.
@@ -83,22 +86,30 @@ pub struct Campaign {
 
 impl Default for Campaign {
     fn default() -> Self {
-        Campaign { log: None, looked: None, act: 1, seen: String::new(), clear: None }
+        Campaign { log: None, journey: None, looked: None, act: 1, seen: String::new(), clear: None }
     }
 }
 
-pub const LOOK_EVERY: Duration = Duration::from_secs(1);
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 impl Campaign {
+    /// How long it takes until the log should be read again.
+    pub fn look_in(&self) -> Duration {
+        if self.journey.as_ref().is_some_and(Journey::behind) { Duration::from_millis(30) } else { LOOK_EVERY }
+    }
+
     /// Follows the log file while the window is visible.
-    pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>) -> bool {
-        if self.looked.is_some_and(|t| t.elapsed() < LOOK_EVERY) {
+    pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>, marks: &mut Marks) -> bool {
+        if self.looked.is_some_and(|t| t.elapsed() < self.look_in()) {
             return false;
         }
         self.looked = Some(Instant::now());
         if self.log.is_none() {
-            self.log = game().map(|g| Log::open(&g));
+            let dir = game();
+            self.log = dir.as_deref().map(Log::open);
+            self.journey = dir.as_deref().map(Journey::open);
         }
+        let moved = self.journey.as_mut().is_some_and(|j| j.read() | marks.follow(j));
         let Some(l) = &mut self.log else { return false };
         let any = l.read();
         if any && l.area != self.seen {
@@ -107,7 +118,7 @@ impl Campaign {
                 self.act = a.act;
             }
         }
-        any
+        any || moved
     }
 
     /// Looks for the game again, after its folder was changed in the settings.
@@ -115,7 +126,7 @@ impl Campaign {
         *self = Campaign { act: self.act, ..Default::default() };
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, done: &mut BTreeSet<String>, pins: bool) {
+    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, done: &mut BTreeSet<String>, marks: &mut Marks, pins: bool) {
         self.here(ui);
         if !pins {
             let names = ["Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "Endgame"];
@@ -127,12 +138,17 @@ impl Campaign {
         let foot = if pins { 0.0 } else { 40.0 };
         ScrollArea::vertical().auto_shrink([false, pins]).max_height(ui.available_height() - foot).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
+            self.next(ui, hub, marks, pins);
+            if !pins {
+                theme::heading(ui, if self.act == 7 { "Permanent bonuses" } else { "Permanent bonuses in this act" });
+                ui.add_space(2.0);
+            }
             for x in REWARDS.iter().filter(|x| x.act == self.act) {
                 let on = done.contains(x.id);
                 if pins && on {
                     continue;
                 }
-                if row(ui, hub, x, on, zone == Some(x.zone)) {
+                if row(ui, hub, &Row { id: x.id, title: x.zone, page: x.zone, how: x.how, what: x.what }, on, zone == Some(x.zone)) {
                     if on {
                         done.remove(x.id);
                     } else {
@@ -141,6 +157,7 @@ impl Campaign {
                 }
             }
             if !pins {
+                self.story(ui, hub, marks);
                 self.zones(ui, hub, zone);
             }
         });
@@ -161,6 +178,7 @@ impl Campaign {
                     if ui.button(text).clicked() {
                         if sure {
                             done.clear();
+                            marks.clear(self.journey.as_ref());
                             self.clear = None;
                         } else {
                             self.clear = Some(Instant::now());
@@ -170,6 +188,65 @@ impl Campaign {
                 });
             });
         }
+    }
+
+    /// What comes next in the story, whichever act is shown.
+    fn next(&self, ui: &mut Ui, hub: &mut Hub, marks: &mut Marks, pins: bool) {
+        if self.journey.as_ref().is_some_and(Journey::behind) {
+            ui.label(theme::dim("Reading the log of the game"));
+            ui.add_space(6.0);
+            return;
+        }
+        let now = route::progress(self.journey.as_ref(), marks).now(self.log.as_ref().map_or("", |l| l.area.as_str()));
+        if now.is_empty() {
+            return;
+        }
+        if !pins {
+            theme::heading(ui, if now.len() > 1 { "Next, in any order" } else { "Next" });
+            ui.add_space(2.0);
+        }
+        let several = now.len() > 1;
+        for i in now {
+            self.step(ui, hub, marks, i, true, several);
+        }
+        ui.add_space(if pins { 4.0 } else { 14.0 });
+    }
+
+    /// The whole story of this act.
+    fn story(&self, ui: &mut Ui, hub: &mut Hub, marks: &mut Marks) {
+        if self.act > 6 || self.journey.as_ref().is_some_and(Journey::behind) {
+            return;
+        }
+        ui.add_space(14.0);
+        theme::heading(ui, "Story");
+        ui.label(theme::small("Follows the areas that you enter. The game does not write down when a boss dies, so a step is ticked when you get to the next area, or when you click it."));
+        ui.add_space(2.0);
+        let done = route::progress(self.journey.as_ref(), marks).done;
+        for (i, x) in STEPS.iter().enumerate().filter(|(_, x)| x.act == self.act) {
+            if !done[i] {
+                self.step(ui, hub, marks, i, false, false);
+            } else if done_row(ui, x.id, x.goal) {
+                marks.set(x.id, false);
+            }
+        }
+    }
+
+    /// One step that is still open.
+    fn step(&self, ui: &mut Ui, hub: &mut Hub, marks: &mut Marks, i: usize, next: bool, several: bool) {
+        let x = &STEPS[i];
+        let (page, place) = match x.place() {
+            Some((name, level)) => {
+                let been = several && x.been(self.journey.as_ref(), marks);
+                (name, format!("{name}, level {level}{}", if been { ", you have been there" } else { "" }))
+            }
+            None => ("The Horn of the Vastiri", String::new()),
+        };
+        // The same step can be in both lists.
+        ui.push_id(next, |ui| {
+            if row(ui, hub, &Row { id: x.id, title: x.goal, page, how: x.how, what: &place }, false, next) {
+                marks.set(x.id, true);
+            }
+        });
     }
 
     /// One or two lines about the character and the area.
@@ -228,8 +305,30 @@ fn open(hub: &mut Hub, name: &str) {
     hub.page(slug, false);
 }
 
-/// One reward. Returns true if it was clicked.
-fn row(ui: &mut Ui, hub: &mut Hub, x: &Reward, on: bool, here: bool) -> bool {
+struct Row<'a> {
+    id: &'a str,
+    title: &'a str,
+    /// The page on poe2db.
+    page: &'a str,
+    how: &'a str,
+    what: &'a str,
+}
+
+/// A step that is finished takes only one line.
+fn done_row(ui: &mut Ui, id: &str, goal: &str) -> bool {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), Sense::hover());
+    let resp = ui.interact(r, ui.id().with(id), Sense::click());
+    theme::name(&resp, goal);
+    if resp.hovered() {
+        theme::rect(ui.painter(), r, SLATE);
+    }
+    theme::tick(ui.painter(), pos2(r.min.x + 18.0, r.center().y), true, resp.hovered());
+    ui.painter().text(pos2(r.min.x + 36.0, r.center().y), Align2::LEFT_CENTER, goal, theme::body(15.5), ASH.gamma_multiply(0.8));
+    resp.clicked()
+}
+
+/// One step or reward. Returns true if it was clicked.
+fn row(ui: &mut Ui, hub: &mut Hub, x: &Row, on: bool, here: bool) -> bool {
     let w = ui.available_width();
     let text_w = w - 74.0;
     let p = ui.painter();
@@ -237,7 +336,7 @@ fn row(ui: &mut Ui, hub: &mut Hub, x: &Reward, on: bool, here: bool) -> bool {
     let what = p.layout(x.what.to_string(), theme::body(15.5), BONE, text_w);
     let h = 22.0 + how.size().y + what.size().y + 12.0;
     let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
-    theme::name(&resp, x.zone);
+    theme::name(&resp, x.title);
     if here || resp.hovered() {
         theme::rect(ui.painter(), r, if resp.hovered() { SLATE } else { Color32::from_rgb(0x24, 0x28, 0x2b) });
     }
@@ -247,7 +346,7 @@ fn row(ui: &mut Ui, hub: &mut Hub, x: &Reward, on: bool, here: bool) -> bool {
     let left = r.min.x + 36.0;
     theme::tick(ui.painter(), pos2(r.min.x + 18.0, r.min.y + 17.0), on, resp.hovered());
     let fade = |c: Color32| if on { c.gamma_multiply(0.5) } else { c };
-    ui.painter().text(pos2(left, r.min.y + 16.0), Align2::LEFT_CENTER, x.zone, theme::medium(16.0), fade(if here { CANDLE } else { BONE }));
+    ui.painter().text(pos2(left, r.min.y + 16.0), Align2::LEFT_CENTER, x.title, theme::medium(16.0), fade(if here { CANDLE } else { BONE }));
     let y = r.min.y + 27.0;
     let next = y + how.size().y;
     ui.painter().galley_with_override_text_color(pos2(left, y), how, fade(ASH));
@@ -259,7 +358,7 @@ fn row(ui: &mut Ui, hub: &mut Hub, x: &Reward, on: bool, here: bool) -> bool {
         ui.painter().text(book.center(), Align2::CENTER_CENTER, icon::BOOK_OPEN, theme::body(18.0), if b.hovered() { Color32::WHITE } else { ASH });
     }
     if b.clicked() {
-        open(hub, x.zone);
+        open(hub, x.page);
         return false;
     }
     resp.clicked()
