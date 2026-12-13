@@ -1,7 +1,7 @@
 //! What the overlay shows: the search field on top, the dock at the bottom, windows in between.
 
 use crate::{
-    build::BuildTool,
+    build::{self, BuildTool},
     campaign::{self, Campaign as CampaignTool},
     check::ItemTool,
     config::{Store, Win},
@@ -292,6 +292,7 @@ impl App {
         if self.game_dir != self.store.cfg.game_dir {
             self.game_dir.clone_from(&self.store.cfg.game_dir);
             self.campaign.forget();
+            self.build.forget();
         }
         for name in notes::ring(&mut self.store.state.timers) {
             self.rung.push((name, Instant::now() + RING));
@@ -304,6 +305,10 @@ impl App {
         if self.visible(Campaign) {
             let dir = &self.store.cfg.game_dir;
             any |= self.campaign.follow(|| game::dir(dir));
+        }
+        if self.visible(Build) {
+            let dir = &self.store.cfg.game_dir;
+            any |= self.build.follow(|| game::dir(dir), &self.store.state.passives_after);
         }
         any |= self.tend_guests();
         self.changed |= any;
@@ -418,9 +423,10 @@ impl App {
         let notice = self.notice.as_ref().map(|(_, t)| t.saturating_duration_since(Instant::now()));
         let rest = self.guests.iter().filter_map(Guest::rest_in).min();
         let log = self.visible(Campaign).then_some(campaign::LOOK_EVERY);
+        let passives = self.visible(Build).then_some(build::LOOK_EVERY);
         let timer = notes::next(&self.store.state.timers, self.visible(Notes));
         let rung = self.rung.iter().map(|(_, t)| t.saturating_duration_since(Instant::now())).min();
-        [notice, rest, log, timer, rung].into_iter().flatten().min()
+        [notice, rest, log, passives, timer, rung].into_iter().flatten().min()
     }
 
     /// The game scales its interface with the height of the screen, so the overlay does too,
@@ -823,7 +829,7 @@ impl App {
                 Notes => self.notes.ui(ui, &mut self.store.state, pins),
                 Web => self.web.ui(ui, &mut self.hub, &mut self.store.cfg),
                 Settings => self.settings.ui(ui, &mut self.hub, &mut self.store.cfg),
-                Build => self.build.ui(ui, &mut self.hub, &mut self.store.state.builds, &mut self.store.state.build, pins),
+                Build => self.build.ui(ui, &mut self.hub, &mut self.store.state.builds, &mut self.store.state.build, &mut self.store.state.passives_after, pins),
             });
             *self.win(t.key()) = win;
         }

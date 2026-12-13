@@ -59,12 +59,12 @@ is short.
 
 ## Installation
 
-1. Download `wraelay-1.0.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
+1. Download `wraelay-1.0.1-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
    it, anywhere:
 
    ```sh
-   tar -xf wraelay-1.0.0-linux-x86_64.tar.xz
-   cd wraelay-1.0.0-linux-x86_64
+   tar -xf wraelay-1.0.1-linux-x86_64.tar.xz
+   cd wraelay-1.0.1-linux-x86_64
    ```
 
 2. Run the installer inside your niri session, as your normal user and without `sudo`:
@@ -163,7 +163,7 @@ Steps, each with its check:
 
    | Command | Expected |
    | --- | --- |
-   | `~/.local/bin/wraelay version` | `wraelay 1.0.0` |
+   | `~/.local/bin/wraelay version` | `wraelay 1.0.1` |
    | `niri validate` | `config is valid` |
    | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass` |
    | `~/.local/bin/wraelay show; sleep 1; ~/.local/bin/wraelay status` | `running (process …, … MB), open` |
@@ -237,6 +237,12 @@ The tree: drag to move, turn the wheel to zoom, click a passive to take it with 
 it, click a taken one to give it back with everything that hangs on it. Click an attribute passive with
 the right button to change its attribute. The search field marks matching passives. The sum sign lists
 what all taken passives add up to. "Both sets", "Set I" and "Set II" are the weapon sets.
+
+When the game is installed, the tree also shows how far your character is. The game writes every passive
+that you take into its log, and the overlay reads it there: passives that you have are teal, rings mark
+those of the plan that you can take next, and "In the game: 7 of 115" counts them. Click that text when
+you start another character, because the log does not say which character took a passive. Passives that
+you took before the log began are not known. The overlay only shows this; it takes nothing for you.
 
 "Copy code" gives a code that Path of Building and the sites above can read. "Path of Building" opens
 the complete program with the calculation of damage and defence. It downloads its own data when it
@@ -383,6 +389,7 @@ computer".
 | The game is darker or slower while a window is pinned | While anything is above the game, the compositor has to combine both pictures. Unpin the window, or lower `pin_opacity` for a lighter look |
 | The item check does not see the item | Press Ctrl+C while you point at the item, then the key. If `wl-paste` in a terminal does not show the item either, the clipboard does not get out of the game: update xwayland-satellite |
 | "The trade site allows the next search in 30 seconds" | Wait. The site limits searches per address, and a browser with trade tabs counts too |
+| The tree does not show "In the game" | The log has no passive yet, or the folder of the game is not known. See the next line |
 | The campaign window does not follow | Settings must show the folder of the game. The log appears after the first start of the game: `logs/Client.txt` |
 | Path of Building does not open | `~/.local/state/wraelay/pob.log` has its messages. `vulkaninfo --summary` must list a graphics card |
 | A website does not open inside | `~/.local/state/wraelay/browser.log` has the messages of the browser. Choose another browser in Settings, "Programs" |

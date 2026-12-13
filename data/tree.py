@@ -7,7 +7,7 @@ TREE.lua is src/TreeData/<version>/tree.lua of PathOfBuilding-PoE2. It is read a
 Lines of the result, fields separated by tabs:
   C  number of the class inside the game, name, number of its start node, strength, dexterity, intelligence
   A  id such as Ranger3, name, number of the class
-  N  number, x, y, kind, id of the ascendancy or empty, name, texts separated by |
+  N  number, x, y, kind, id of the ascendancy or empty, name, texts separated by |, name in the log of the game
   V  for whom, name, texts: how the node before looks for a class (its name), an ascendancy
      (its name) or after a choice (a number)
   U  name of an ascendancy or empty, numbers: the node before is only there when these are taken
@@ -71,7 +71,7 @@ for i, n in nodes.items():
     name = clean(n["name"])
     if k == "m":
         name = name.removesuffix(" Mastery")
-    lines.append("\t".join(["N", str(i), f"{x:.0f}", f"{y:.0f}", k, id_of.get(asc, ""), name, texts(n.get("stats"))]))
+    lines.append("\t".join(["N", str(i), f"{x:.0f}", f"{y:.0f}", k, id_of.get(asc, ""), name, texts(n.get("stats")), clean(n.get("stringId") or "")]))
     if k != "t":
         for who, o in (n.get("options") or {}).items():
             if o.get("name") or o.get("stats"):

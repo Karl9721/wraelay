@@ -119,6 +119,8 @@ pub struct State {
     pub builds: Vec<SavedBuild>,
     /// Which build is shown.
     pub build: usize,
+    /// Passives that the log has up to this time belong to an older character.
+    pub passives_after: String,
     pub regex: Vec<Saved>,
     /// Size of the screen in logical pixels when the overlay was last open.
     pub screen: Option<[f32; 2]>,

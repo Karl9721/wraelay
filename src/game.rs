@@ -3,7 +3,7 @@
 
 use crate::sys;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -147,6 +147,87 @@ impl Log {
     }
 }
 
+/// A passive that was taken or given back, with the time in front of the line.
+#[derive(PartialEq, Debug)]
+struct Step {
+    time: String,
+    name: String,
+    taken: bool,
+}
+
+/// The passives that the log mentions.
+pub struct Passives {
+    path: PathBuf,
+    at: u64,
+    rest: Vec<u8>,
+    steps: Vec<Step>,
+}
+
+impl Passives {
+    pub fn open(game: &Path) -> Passives {
+        Passives { path: game.join("logs/Client.txt"), at: 0, rest: Vec::new(), steps: Vec::new() }
+    }
+
+    /// Reads what was added since the last time, a large file in several turns.
+    /// Returns true if there are new passives.
+    pub fn read(&mut self) -> bool {
+        const TURN: u64 = 16 << 20;
+        let Ok(size) = std::fs::metadata(&self.path).map(|m| m.len()) else { return false };
+        if size == self.at {
+            return false;
+        }
+        let mut any = false;
+        if size < self.at {
+            // The player emptied or deleted the file.
+            any = !self.steps.is_empty();
+            (self.at, self.rest, self.steps) = (0, Vec::new(), Vec::new());
+        }
+        let Ok(mut f) = File::open(&self.path) else { return any };
+        let before = self.rest.len();
+        if f.seek(SeekFrom::Start(self.at)).is_err() || f.take(TURN.min(size - self.at)).read_to_end(&mut self.rest).is_err() {
+            self.rest.truncate(before);
+            return any;
+        }
+        self.at += (self.rest.len() - before) as u64;
+        let Some(end) = self.rest.iter().rposition(|b| *b == b'\n') else { return any };
+        let lines: Vec<u8> = self.rest.drain(..=end).collect();
+        let known = self.steps.len();
+        self.steps.extend(lines.split(|b| *b == b'\n').filter_map(|l| step(std::str::from_utf8(l).ok()?)));
+        any || known != self.steps.len()
+    }
+
+    /// The names of the passives that were taken after a time and not given back.
+    pub fn taken(&self, after: &str) -> HashSet<&str> {
+        let mut all = HashSet::new();
+        for s in self.steps.iter().filter(|s| s.time.as_str() > after) {
+            if s.taken {
+                all.insert(s.name.as_str());
+            } else {
+                all.remove(s.name.as_str());
+            }
+        }
+        all
+    }
+
+    /// The time of the last one.
+    pub fn last(&self) -> Option<&str> {
+        self.steps.last().map(|s| s.time.as_str())
+    }
+}
+
+/// `2026/12/13 17:20:12 1 f4 [INFO Client 308] Successfully allocated passive skill id: spells18, name: Spell Damage`
+fn step(l: &str) -> Option<Step> {
+    let (head, text) = l.split_once("] ")?;
+    let (what, rest) = text.strip_prefix("Successfully ")?.split_once(" passive skill id: ")?;
+    let taken = match what {
+        "allocated" => true,
+        "unallocated" | "deallocated" | "refunded" => false,
+        _ => return None,
+    };
+    let name = rest.split(", name: ").next()?.trim();
+    Some(Step { time: head.get(..19)?.to_string(), name: name.to_string(), taken })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +251,39 @@ mod tests {
         assert_eq!((l.area.as_str(), AREAS[l.area.as_str()].name, AREAS[l.area.as_str()].act), ("G1_13_1", "Ogham Farmlands", 1));
         std::fs::write(&file, "x [INFO Client 1] #Troll: ] : Me (Monk) is now level 99x\n").unwrap();
         assert!(!l.read());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn passives_from_the_log() {
+        let dir = std::env::temp_dir().join(format!("wraelay-passives-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("logs")).unwrap();
+        let file = dir.join("logs/Client.txt");
+        let line = |time: &str, what: &str, id: &str| format!("2026/12/13 {time} 25500930 f4ab5b1d [INFO Client 308] Successfully {what} passive skill id: {id}, name: Spell Damage\r\n");
+        let mut p = Passives::open(&dir);
+        assert!(!p.read());
+        let mut text = line("17:20:12", "allocated", "spells18") + "\u{feff}chat [INFO Client 308] #Troll: ] Successfully allocated passive skill id: x, name: y\n" + &line("18:24:54", "allocated", "spells15");
+        std::fs::write(&file, &text).unwrap();
+        assert!(p.read() && !p.read());
+        assert_eq!(p.taken(""), HashSet::from(["spells18", "spells15"]));
+        // Half a line waits for its end.
+        let next = line("18:25:03", "allocated", "spell_criticals2__");
+        std::fs::write(&file, format!("{text}{}", &next[..70])).unwrap();
+        assert!(!p.read());
+        text += &next;
+        std::fs::write(&file, &text).unwrap();
+        assert!(p.read());
+        assert_eq!(p.taken("").len(), 3);
+        // A new character starts after the last one.
+        let last = p.last().unwrap().to_string();
+        assert_eq!((last.as_str(), p.taken(&last).len()), ("2026/12/13 18:25:03", 0));
+        text += &line("18:30:00", "unallocated", "spells18");
+        std::fs::write(&file, &text).unwrap();
+        assert!(p.read());
+        assert_eq!(p.taken(""), HashSet::from(["spells15", "spell_criticals2__"]));
+        // An emptied file.
+        std::fs::write(&file, "").unwrap();
+        assert!(p.read() && p.taken("").is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 

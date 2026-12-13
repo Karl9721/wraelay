@@ -95,6 +95,7 @@ pub struct Tree {
     pub edges: Vec<Edge>,
     links: Vec<Vec<u16>>,
     by_id: HashMap<u32, u16>,
+    by_log: HashMap<&'static str, u16>,
     pub classes: Vec<Class>,
     pub ascendancies: Vec<Ascendancy>,
 }
@@ -108,7 +109,7 @@ pub static TREE: LazyLock<Tree> = LazyLock::new(|| {
 
 impl Tree {
     fn read(text: &'static str) -> Option<Tree> {
-        let mut t = Tree { nodes: Vec::new(), edges: Vec::new(), links: Vec::new(), by_id: HashMap::new(), classes: Vec::new(), ascendancies: Vec::new() };
+        let mut t = Tree { nodes: Vec::new(), edges: Vec::new(), links: Vec::new(), by_id: HashMap::new(), by_log: HashMap::new(), classes: Vec::new(), ascendancies: Vec::new() };
         let mut starts = Vec::new();
         for line in text.lines() {
             let f: Vec<&'static str> = line.split('\t').collect();
@@ -136,6 +137,9 @@ impl Tree {
                     let at = if ascendancy.is_some() { (at.to_vec2() * INNER).to_pos2() } else { at };
                     let id = f[1].parse().ok()?;
                     t.by_id.insert(id, t.nodes.len() as u16);
+                    if let Some(log) = f.get(8).filter(|l| !l.is_empty()) {
+                        t.by_log.insert(log, t.nodes.len() as u16);
+                    }
                     t.nodes.push(Node { id, at, kind, ascendancy, name: f.get(6)?, texts: f.get(7)?, variants: Vec::new(), needs: None });
                 }
                 "V" => {
@@ -175,6 +179,11 @@ impl Tree {
 
     pub fn index(&self, id: u32) -> Option<u16> {
         self.by_id.get(&id).copied()
+    }
+
+    /// The passive that the log of the game calls by this name.
+    pub fn logged(&self, name: &str) -> Option<u16> {
+        self.by_log.get(name).copied()
     }
 
     pub fn node(&self, i: u16) -> &Node {
@@ -267,6 +276,14 @@ impl Plan {
 
     pub fn has(&self, i: u16) -> bool {
         self.taken.contains_key(&TREE.node(i).id)
+    }
+
+    /// How many passives of the plan the character has, and those that can be taken next.
+    pub fn progress(&self, have: &HashSet<u16>) -> (usize, HashSet<u16>) {
+        let all: Vec<u16> = self.taken.keys().filter_map(|id| TREE.index(*id)).collect();
+        let begin = |i: u16| i == self.start() || (TREE.node(i).kind == Kind::AscendancyStart && TREE.node(i).ascendancy == self.inner());
+        let next = all.iter().copied().filter(|i| !have.contains(i) && TREE.links[*i as usize].iter().any(|k| begin(*k) || have.contains(k)));
+        (all.iter().filter(|i| have.contains(i)).count(), next.collect())
     }
 
     /// Whether a node can be seen with this class, ascendancy and these choices.
@@ -605,6 +622,26 @@ mod tests {
             p.click(way[0], 0);
             assert!(p.taken.is_empty(), "{} {:?}", c.name, p.taken);
         }
+    }
+
+    #[test]
+    fn progress_in_the_game() {
+        // These names were seen in the log of a Sorceress.
+        let log = ["spells18", "spells15", "spell_criticals2__", "spell_criticals1", "witch_sorceress_notable1", "intelligence13", "cast_speed10"];
+        let have: HashSet<u16> = log.iter().map(|l| TREE.logged(l).unwrap()).collect();
+        assert_eq!(have.len(), 7);
+        assert_eq!(TREE.node(TREE.logged("witch_sorceress_notable1").unwrap()).name, "Raw Power");
+        assert!(TREE.by_log.len() > 5000 && TREE.logged("no such passive").is_none());
+        let mut p = Plan::new(1);
+        let far = by_name("Zealot's Oath");
+        p.click(far, 0);
+        let way: Vec<u16> = p.taken.keys().map(|id| TREE.index(*id).unwrap()).collect();
+        // At first only a neighbour of the start can be taken, then what follows.
+        let (n, next) = p.progress(&HashSet::new());
+        assert!(n == 0 && next.len() == 1);
+        let (n, after) = p.progress(&next);
+        assert!(n == 1 && after.len() == 1 && after.is_disjoint(&next));
+        assert_eq!(p.progress(&way.iter().copied().collect()), (way.len(), HashSet::new()));
     }
 
     #[test]

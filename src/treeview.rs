@@ -2,6 +2,7 @@
 //! pointer and the way there, and takes passives by clicking.
 
 use crate::{
+    build::Count,
     theme::{self, ASH, BASALT, BONE, CANDLE, EMBER, MOON, MOSS, SEAM, SLATE, game, icon},
     tree::{Edge, Kind, Node, Plan, TREE},
 };
@@ -42,7 +43,14 @@ pub struct View {
     sum: Option<(Plan, u8, Vec<u16>, Vec<String>)>,
     /// The passive whose choices are listed, where, and since when.
     menu: Option<(u16, Pos2, f64)>,
+    /// The passives of the character in the game. None if the log has none.
+    pub have: Option<HashSet<u16>>,
+    /// What was chosen about them.
+    pub count: Option<Count>,
 }
+
+/// Passives that the character has already.
+const HAVE: Color32 = game::GEM;
 
 impl Default for View {
     fn default() -> Self {
@@ -60,6 +68,8 @@ impl Default for View {
             preview: Default::default(),
             sum: None,
             menu: None,
+            have: None,
+            count: None,
         }
     }
 }
@@ -76,7 +86,7 @@ fn set_color(set: u8) -> Color32 {
 impl View {
     /// Another plan is shown.
     pub fn reset(&mut self) {
-        *self = View { totals: self.totals, ..View::default() };
+        *self = View { totals: self.totals, have: self.have.take(), ..View::default() };
     }
 
     /// Returns true if the plan was changed. `still`: only the picture, over the game.
@@ -133,6 +143,26 @@ impl View {
             ui.label(count(points.used, points.of, "points"));
             if !plan.ascendancy.is_empty() {
                 ui.label(count(points.ascendancy, crate::tree::ASCENDANCY_POINTS, "ascendancy"));
+            }
+            if let Some(have) = &self.have {
+                let text = format!("In the game: {} of {}", plan.progress(have).0, plan.taken.len());
+                let r = ui.menu_button(RichText::new(text).color(HAVE), |ui| {
+                    ui.set_max_width(290.0);
+                    ui.label(theme::dim("From the log of the game. Rings mark what you can take next."));
+                    let other = have.iter().filter(|i| !plan.has(**i)).count();
+                    if other > 0 {
+                        ui.label(theme::dim(format!("{other} of your passives are not in this plan.")));
+                    }
+                    if ui.button("New character, count from now on").clicked() {
+                        self.count = Some(Count::FromNow);
+                        ui.close();
+                    }
+                    if ui.button("Count everything in the log").clicked() {
+                        self.count = Some(Count::Everything);
+                        ui.close();
+                    }
+                });
+                theme::name(&r.response, "Passives in the game");
             }
         });
         points.sets
@@ -296,6 +326,10 @@ impl View {
             }
         };
 
+        let none = HashSet::new();
+        let have = self.have.as_ref().unwrap_or(&none);
+        let next = if self.have.is_some() { plan.progress(have).1 } else { HashSet::new() };
+
         if inner.is_some() {
             p.circle_stroke(to(Pos2::ZERO), 1375.0 * scale, theme::stroke(1.0, SEAM));
         }
@@ -313,7 +347,7 @@ impl View {
             let part = |i: u16| marked.contains(&i) || (!losing && taken(i).is_some());
             let path = !marked.is_empty() && (marked.contains(&e.a) || marked.contains(&e.b)) && part(e.a) && part(e.b) && (losing || on.is_none());
             if on.is_some() || path {
-                bright.push((e, a, b, if path { mark } else { set_color(on.unwrap_or(0)) }));
+                bright.push((e, a, b, if path { mark } else if [e.a, e.b].iter().all(|i| have.contains(i) || matches!(TREE.node(*i).kind, Kind::Start | Kind::AscendancyStart)) { HAVE } else { set_color(on.unwrap_or(0)) }));
             } else {
                 // A line to a starting node that is not ours leads nowhere.
                 let foreign = [e.a, e.b].iter().any(|i| TREE.node(*i).kind == Kind::Start && *i != class.start);
@@ -341,13 +375,18 @@ impl View {
                 continue;
             }
             let on = taken(i);
+            let own = have.contains(&i);
             let fill = match on {
+                Some(_) if own => HAVE,
                 Some(s) => set_color(s),
                 None if matches!(n.kind, Kind::Start) => SLATE,
                 None => BASALT,
             };
-            let rim = if marked.contains(&i) { mark } else if on.is_some() { Color32::WHITE } else if n.kind == Kind::Start { SEAM } else { RIM };
-            if r < 2.2 && on.is_none() && !marked.contains(&i) {
+            let rim = if marked.contains(&i) { mark } else if on.is_some() { Color32::WHITE } else if own { HAVE } else if n.kind == Kind::Start { SEAM } else { RIM };
+            if next.contains(&i) {
+                p.circle_stroke(at, r + 4.0, theme::stroke(1.6, HAVE));
+            }
+            if r < 2.2 && on.is_none() && !own && !marked.contains(&i) {
                 // Too small for a ring.
                 p.rect_filled(Rect::from_center_size(at, Vec2::splat(r * 1.7)), 0.0, RIM);
             } else {
@@ -421,7 +460,8 @@ impl View {
             Some(2) => "Weapon set II",
             _ => "",
         };
-        let top = [kind, set].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
+        let own = if self.have.as_ref().is_some_and(|s| s.contains(&h)) { "Taken in the game" } else { "" };
+        let top = [kind, set, own].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
         if !top.is_empty() {
             parts.push(p.layout(top, theme::body(14.0), ASH, width));
         }

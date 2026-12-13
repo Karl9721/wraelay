@@ -4,7 +4,7 @@
 #   tools/package.sh PATH_OF_BUILDING_PROGRAM
 #
 # PATH_OF_BUILDING_PROGRAM comes from tools/build-pob.sh or from an older archive.
-set -e
+set -e -o pipefail
 cd "$(dirname "$0")/.."
 pob=$(realpath "${1:?PATH_OF_BUILDING_PROGRAM is missing}")
 tools/build.sh
@@ -23,7 +23,11 @@ cp -r Cargo.toml Cargo.lock .gitignore src assets data tools "$out/$name/source/
 find "$out" -name __pycache__ -prune -exec rm -rf {} +
 # The archive is for strangers: nothing in it may name the person or the computer that made it.
 for word in "$HOME" "$(id -un)" "$(getent passwd "$(id -u)" | cut -d: -f5 | cut -d, -f1)" "$(uname -n)" $PRIVATE_WORDS; do
-  [ ${#word} -lt 3 ] || ! grep -raliF -- "$word" "$out" || { echo "^ contain \"$word\"" >&2; exit 1; }
+  [ ${#word} -ge 3 ] || continue
+  { grep -raliF -- "$word" "$out" || true; } | while read -r f; do
+    # The public address of the project may contain the name of its account.
+    ! sed 's#github\.com/[A-Za-z0-9-]*/wraelay##g' "$f" | grep -aiF -- "$word" > /dev/null || { echo "$f contains \"$word\"" >&2; exit 1; }
+  done
 done
 mkdir -p dist
 tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(stat -c %Y Cargo.lock)" -cf - "$name" |

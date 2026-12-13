@@ -2,6 +2,7 @@
 
 use crate::{
     config::SavedBuild,
+    game::Passives,
     hub::{Action, Hub},
     net::Load,
     pob::{self, Build, Gear, Source},
@@ -11,7 +12,10 @@ use crate::{
     treeview::View,
 };
 use egui::{Align, Align2, Color32, ComboBox, Layout, Rect, RichText, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, PartialEq, Default)]
 enum Tab {
@@ -40,9 +44,47 @@ pub struct BuildTool {
     offer: Option<String>,
     /// The build whose removal has to be confirmed.
     sure: Option<(usize, Instant)>,
+    /// The log of the game, for the passives that the character has.
+    log: Option<Passives>,
+    looked: Option<Instant>,
 }
 
+/// What the player wants to do with the passives that the log has so far.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Count {
+    FromNow,
+    Everything,
+}
+
+pub const LOOK_EVERY: Duration = Duration::from_secs(1);
+
 impl BuildTool {
+    /// Follows the log of the game while the window is visible.
+    pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>, after: &str) -> bool {
+        if self.looked.is_some_and(|t| t.elapsed() < LOOK_EVERY) {
+            return false;
+        }
+        self.looked = Some(Instant::now());
+        if self.log.is_none() {
+            self.log = game().map(|g| Passives::open(&g));
+        }
+        let any = self.log.as_mut().is_some_and(Passives::read);
+        if any {
+            self.count(after);
+        }
+        any
+    }
+
+    fn count(&mut self, after: &str) {
+        let Some(l) = &self.log else { return };
+        self.view.have = l.last().map(|_| l.taken(after).into_iter().filter_map(|n| TREE.logged(n)).collect());
+    }
+
+    /// Looks for the game again, after its folder was changed in the settings.
+    pub fn forget(&mut self) {
+        (self.log, self.looked, self.view.have) = (None, None, None);
+    }
+
     /// The clipboard has new text.
     pub fn seen(&mut self, text: &str) {
         self.offer = pob::source(text).map(|_| text.trim().to_string());
@@ -89,7 +131,18 @@ impl BuildTool {
         self.offer = None;
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, builds: &mut Vec<SavedBuild>, chosen: &mut usize, pins: bool) {
+    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, builds: &mut Vec<SavedBuild>, chosen: &mut usize, after: &mut String, pins: bool) {
+        self.show(ui, hub, builds, chosen, pins);
+        if let Some(c) = self.view.count.take() {
+            *after = match c {
+                Count::FromNow => self.log.as_ref().and_then(Passives::last).unwrap_or_default().to_string(),
+                Count::Everything => String::new(),
+            };
+            self.count(after);
+        }
+    }
+
+    fn show(&mut self, ui: &mut Ui, hub: &mut Hub, builds: &mut Vec<SavedBuild>, chosen: &mut usize, pins: bool) {
         *chosen = (*chosen).min(builds.len().saturating_sub(1));
         if pins {
             if !builds.is_empty() {
