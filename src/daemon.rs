@@ -4,8 +4,8 @@ use crate::{
     app::App,
     ipc,
     raster::Renderer,
+    screen::{self, Placement, Screen},
     sys, update,
-    wl::{self, Placement, Shell, Surface},
 };
 use egui::{Event, Key, Modifiers, Pos2, Rect, Vec2, pos2, vec2};
 use std::{
@@ -16,7 +16,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use wayland_client::backend::WaylandError;
 
 static QUIT: AtomicBool = AtomicBool::new(false);
 
@@ -43,14 +42,12 @@ enum Clip {
 }
 
 struct Daemon {
-    shell: Shell,
+    shell: Box<dyn Screen>,
     ctx: egui::Context,
     app: App,
     renderer: Renderer,
     start: Instant,
     view: View,
-    /// Stays on screen until the surface that replaces it has been drawn.
-    previous: Option<Surface>,
     events: Vec<Event>,
     mods: Modifiers,
     pointer: Pos2,
@@ -78,7 +75,7 @@ pub fn run(first: &str) -> Result<(), String> {
             libc::signal(sig, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
         }
     }
-    let (shell, mut queue) = Shell::connect()?;
+    let shell = screen::connect()?;
     let ctx = egui::Context::default();
     let mut d = Daemon {
         app: App::new(&ctx),
@@ -87,7 +84,6 @@ pub fn run(first: &str) -> Result<(), String> {
         renderer: Renderer::default(),
         start: Instant::now(),
         view: View::Hidden,
-        previous: None,
         events: Vec::new(),
         mods: Modifiers::default(),
         pointer: Pos2::ZERO,
@@ -98,16 +94,17 @@ pub fn run(first: &str) -> Result<(), String> {
         copied: false,
         pins_after: None,
     };
+    d.app.embeds = d.shell.embeds();
     if let Some([w, h]) = d.app.store.state.screen.filter(|s| s.iter().all(|v| (200.0..20_000.0).contains(v))) {
         d.output = vec2(w, h);
         d.app.screen = Rect::from_min_size(Pos2::ZERO, d.output / d.scale_ui());
     }
     std::thread::spawn(crate::net::tidy_cache);
     d.app.command(first);
-    let result = d.run_loop(&server, &mut queue);
+    let result = d.run_loop(&server);
     d.app.shut_down();
     let again = d.app.restart.take();
-    drop((d, queue, server));
+    drop((d, server));
     match again {
         Some(cmd) if result.is_ok() => Err(update::restart(cmd)),
         _ => result,
@@ -116,7 +113,7 @@ pub fn run(first: &str) -> Result<(), String> {
 
 /// Does everything up to the first picture without showing or saving anything.
 pub fn selftest() -> Result<(), String> {
-    let (_shell, _queue) = Shell::connect()?;
+    let _screen = screen::connect()?;
     let ctx = egui::Context::default();
     let mut app = App::new(&ctx);
     let size = vec2(1920.0, 1080.0);
@@ -132,47 +129,30 @@ pub fn selftest() -> Result<(), String> {
 }
 
 impl Daemon {
-    fn run_loop(&mut self, server: &ipc::Server, queue: &mut wayland_client::EventQueue<Shell>) -> Result<(), String> {
-        let gone = |e: &dyn std::fmt::Display| format!("the connection to the compositor ended: {e}");
+    fn run_loop(&mut self, server: &ipc::Server) -> Result<(), String> {
         loop {
-            queue.dispatch_pending(&mut self.shell).map_err(|e| gone(&e))?;
+            self.shell.pump()?;
             if matches!(self.view, View::Hidden | View::Pins(_)) && self.app.may_restart(self.shell.has_copied()) {
                 self.app.restart = Some("");
             }
             if QUIT.load(Relaxed) || self.app.quit || self.app.restart.is_some() {
                 return Ok(());
             }
-            self.shell.tick_repeat();
             self.take_input();
             self.app.tick();
             if self.app.take_changed() {
                 self.repaint_at = Some(Instant::now());
             }
             self.update_view();
-            if self.view != View::Hidden && self.shell.ready() && self.repaint_at.is_some_and(|t| t <= Instant::now()) {
+            let ready = self.shell.ready_in().is_some_and(|d| d.is_zero());
+            if self.view != View::Hidden && ready && self.repaint_at.is_some_and(|t| t <= Instant::now()) {
                 self.frame()?;
                 // The frame may have asked to close the overlay or to open something.
                 self.update_view();
             }
-            match queue.flush() {
-                // The compositor is busy; the rest goes out with the next turn.
-                Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                r => r.map_err(|e| gone(&e))?,
-            }
-            let Some(guard) = queue.prepare_read() else { continue };
-            let wait = self.next_wake();
-            let [display, command, _] =
-                sys::wait_any([guard.connection_fd(), server.socket.as_fd(), sys::waker().as_fd()], wait);
+            let limit = self.next_wake();
+            let [command, _] = self.shell.wait([server.socket.as_fd(), sys::waker().as_fd()], limit)?;
             sys::clear_wake();
-            if display {
-                match guard.read() {
-                    Ok(_) => {}
-                    Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                    Err(e) => return Err(gone(&e)),
-                }
-            } else {
-                drop(guard);
-            }
             if command {
                 server.serve(|cmd| match cmd {
                     "status" => self.status(),
@@ -198,14 +178,12 @@ impl Daemon {
         let now = Instant::now();
         let draw = match self.view {
             View::Hidden => None,
-            // While a frame is on its way to the screen its callback wakes us.
-            _ if !self.shell.ready() => None,
-            _ => self.repaint_at.map(|t| t.saturating_duration_since(now)),
+            _ => self.repaint_at.zip(self.shell.ready_in()).map(|(t, r)| t.saturating_duration_since(now).max(r)),
         };
         let late = if let View::Leaving(t) = self.view { Some(t.saturating_duration_since(now)) } else { None };
         let pins = self.pins_after.filter(|t| *t > now).map(|t| t - now);
         let restart = if self.app.open { None } else { self.app.restart_in(self.shell.has_copied()) };
-        [draw, late, pins, restart, self.shell.repeat_in(), self.app.next_wake()].into_iter().flatten().min()
+        [draw, late, pins, restart, self.shell.due(), self.app.next_wake()].into_iter().flatten().min()
     }
 
     fn scale_ui(&self) -> f32 {
@@ -231,8 +209,7 @@ impl Daemon {
         };
         if want == self.view {
             if want == View::Open && self.app.take_behind() {
-                let old = self.shell.open(&Placement::Full);
-                self.previous = self.previous.take().or(old);
+                self.shell.open(&Placement::Full);
                 self.repaint_at = Some(Instant::now());
             }
             return;
@@ -260,16 +237,13 @@ impl Daemon {
         let place = match want {
             View::Hidden | View::Leaving(_) => {
                 self.shell.close();
-                self.previous = None;
                 self.view = want;
                 return;
             }
             View::Open => Placement::Full,
             View::Pins(r) => Placement::Pinned(r),
         };
-        let old = self.shell.open(&place);
-        // Keep the older one if two changes follow each other before anything was drawn.
-        self.previous = self.previous.take().or(old);
+        self.shell.open(&place);
         self.view = want;
         self.repaint_at = Some(Instant::now());
     }
@@ -277,65 +251,65 @@ impl Daemon {
     fn take_input(&mut self) {
         let zoom = self.scale_ui();
         let leaving = matches!(self.view, View::Leaving(_));
-        for ev in std::mem::take(&mut self.shell.events) {
-            use wl::Event as E;
+        for ev in self.shell.events() {
+            use screen::Event as E;
             if leaving && matches!(ev, E::Pointer(_) | E::PointerGone | E::Button(..) | E::Scroll { .. } | E::Mods(_) | E::Focus(_) | E::Text(_) | E::Key { .. }) {
                 continue;
             }
             self.repaint_at = Some(Instant::now());
             match ev {
-                wl::Event::Configured => {
+                E::Configured => {
                     if self.view == View::Open
-                        && let Some(s) = &self.shell.surface
+                        && let Some((w, h)) = self.shell.size()
                     {
-                        self.output = vec2(s.size.0 as f32, s.size.1 as f32);
+                        self.output = vec2(w as f32, h as f32);
                         self.app.store.state.screen = Some([self.output.x, self.output.y]);
                     }
                 }
-                wl::Event::Closed => {
+                E::Closed => {
                     self.app.open = false;
                     self.shell.close();
                     self.view = View::Hidden;
                     self.app.closed();
                     self.pins_after = Some(Instant::now() + Duration::from_secs(2));
                 }
-                wl::Event::Pointer(p) => {
+                E::Pointer(p) => {
                     self.pointer = pos2(p.x / zoom, p.y / zoom);
                     self.events.push(Event::PointerMoved(self.pointer));
                 }
-                wl::Event::PointerGone => self.events.push(Event::PointerGone),
-                wl::Event::Button(button, pressed) => {
+                E::PointerGone => self.events.push(Event::PointerGone),
+                E::Button(button, pressed) => {
                     self.events.push(Event::PointerButton { pos: self.pointer, button, pressed, modifiers: self.mods });
                     if pressed {
                         self.app.clicked_overlay();
                     }
                 }
-                wl::Event::Scroll { delta, lines } => self.events.push(Event::MouseWheel {
+                E::Scroll { delta, lines } => self.events.push(Event::MouseWheel {
                     unit: if lines { egui::MouseWheelUnit::Line } else { egui::MouseWheelUnit::Point },
                     delta: if lines { delta } else { delta / zoom },
                     phase: egui::TouchPhase::Move,
                     modifiers: self.mods,
                 }),
-                wl::Event::Mods(m) => self.mods = m,
-                wl::Event::Focus(on) => {
+                E::Mods(m) => self.mods = m,
+                E::Focus(on) => {
                     self.focused = on;
                     self.events.push(Event::WindowFocused(on));
                     if !on {
                         self.mods = Modifiers::default();
                     }
                 }
-                wl::Event::Text(t) => self.events.push(Event::Text(t)),
-                wl::Event::Key { key, pressed, repeat } => self.key(key, pressed, repeat),
-                wl::Event::ClipboardChanged => self.copied = true,
+                E::Text(t) => self.events.push(Event::Text(t)),
+                E::Key { key, pressed, repeat } => self.key(key, pressed, repeat),
+                E::ClipboardChanged => self.copied = true,
             }
         }
         // The change may have come while the overlay was closed.
         if self.view == View::Open && std::mem::take(&mut self.copied) {
             let tx = self.clip.0.clone();
-            self.shell.read_clipboard(move |t| {
+            self.shell.read_clipboard(Box::new(move |t| {
                 tx.send(Clip::Seen(t)).ok();
                 sys::wake();
-            });
+            }));
         }
         while let Ok(c) = self.clip.1.try_recv() {
             self.repaint_at = Some(Instant::now());
@@ -354,10 +328,10 @@ impl Daemon {
                 Key::X => self.events.push(Event::Cut),
                 Key::V => {
                     let tx = self.clip.0.clone();
-                    self.shell.read_clipboard(move |t| {
+                    self.shell.read_clipboard(Box::new(move |t| {
                         tx.send(Clip::Paste(t)).ok();
                         sys::wake();
-                    });
+                    }));
                 }
                 _ => {}
             }
@@ -405,7 +379,6 @@ impl Daemon {
         self.renderer.prepare(&prims, self.shell.buffer_size(), ppp, origin);
         self.shell.present(&self.renderer)?;
         self.renderer.free_textures(&out.textures_delta);
-        self.previous = None;
         if open {
             let mut areas = self.app.input_areas();
             areas.iter_mut().for_each(|(_, r)| *r = Rect::from_min_max(r.min * zoom, r.max * zoom));
@@ -416,7 +389,6 @@ impl Daemon {
                 self.shell.set_keyboard(false);
             } else {
                 self.shell.set_keyboard(true);
-                self.shell.flush();
                 self.app.hand_over();
             }
         } else if matches!(self.view, View::Leaving(_)) {
@@ -426,7 +398,7 @@ impl Daemon {
         let delay = out.viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |v| v.repaint_delay);
         if delay < Duration::from_secs(3600) {
             // Without a visible change there is no frame callback that would slow us down.
-            let pace = if self.shell.ready() { Duration::from_millis(12) } else { Duration::ZERO };
+            let pace = if self.shell.ready_in().is_some() { Duration::from_millis(12) } else { Duration::ZERO };
             self.repaint_at = Some(now + delay.max(pace));
         }
         Ok(())

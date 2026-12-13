@@ -4,13 +4,18 @@
 //! program to be one static file. The surface lives on the `overlay` layer: that is the only
 //! layer niri draws above a fullscreen game.
 
-use crate::raster::Renderer;
-use egui::{Pos2, Rect, Vec2, pos2, vec2};
-use kbvm::{Components, GroupIndex, Keycode, Keysym, ModifierMask, lookup::LookupTable, syms, xkb};
-use rustix::{fd::OwnedFd, fs, mm, pipe};
+use crate::{
+    raster::Renderer,
+    screen::{Event, Keys, Pixels, Placement, Screen},
+    sys,
+};
+use egui::{Rect, Vec2, pos2, vec2};
+use kbvm::{GroupIndex, Keycode, ModifierMask, lookup::LookupTable, xkb};
+use rustix::{fd::OwnedFd, mm, pipe};
 use std::{
+    fmt,
     io::{Read, Write},
-    os::fd::AsFd,
+    os::fd::{AsFd, BorrowedFd},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering::Relaxed},
@@ -18,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 use wayland_client::{
+    backend::WaylandError,
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop, event_created_child,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
@@ -42,31 +48,33 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{self, Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
 
-/// Input for the user interface, in logical pixels.
-#[derive(Debug)]
-pub enum Event {
-    /// The surface has a new size or scale.
-    Configured,
-    /// The compositor took the surface away (for example the monitor was unplugged).
-    Closed,
-    Pointer(Pos2),
-    PointerGone,
-    Button(egui::PointerButton, bool),
-    Scroll { delta: Vec2, lines: bool },
-    Key { key: egui::Key, pressed: bool, repeat: bool },
-    Text(String),
-    Mods(egui::Modifiers),
-    Focus(bool),
-    /// The clipboard changed; its content can be requested with `read_clipboard`.
-    ClipboardChanged,
-}
-
 const TEXT_MIMES: [&str; 5] =
     ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
 
+/// Why the overlay cannot open.
+#[derive(Debug, PartialEq)]
+pub enum Problem {
+    NoLayerShell,
+    Other(String),
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Problem::NoLayerShell => f.write_str("the compositor does not support wlr-layer-shell"),
+            Problem::Other(e) => f.write_str(e),
+        }
+    }
+}
+
 pub struct Shell {
+    queue: EventQueue<State>,
+    st: State,
+}
+
+struct State {
     conn: Connection,
-    qh: QueueHandle<Shell>,
+    qh: QueueHandle<State>,
     compositor: wl_compositor::WlCompositor,
     shm: wl_shm::WlShm,
     layer_shell: ZwlrLayerShellV1,
@@ -81,9 +89,7 @@ pub struct Shell {
     cursor_device: Option<WpCursorShapeDeviceV1>,
     data_device: Option<wl_data_device::WlDataDevice>,
 
-    keymap: Option<LookupTable>,
-    compose: Option<(xkb::compose::ComposeTable, xkb::compose::State)>,
-    mods: Components,
+    keys: Keys,
     repeat_rate: Option<(Duration, Duration)>,
     repeating: Option<(u32, Instant)>,
     /// Keys that went down while the overlay had the keyboard and are not up yet.
@@ -97,8 +103,10 @@ pub struct Shell {
     offer: Option<(wl_data_offer::WlDataOffer, Vec<String>)>,
     own_text: Option<(wl_data_source::WlDataSource, Arc<str>)>,
 
-    pub surface: Option<Surface>,
-    pub events: Vec<Event>,
+    surface: Option<Surface>,
+    /// The one before, until the new one was drawn.
+    previous: Option<Surface>,
+    events: Vec<Event>,
 }
 
 #[derive(Default)]
@@ -108,13 +116,13 @@ struct Scroll {
     continuous: bool,
 }
 
-pub struct Surface {
+struct Surface {
     wl: wl_surface::WlSurface,
     layer: ZwlrLayerSurfaceV1,
     viewport: Option<WpViewport>,
     fractional: Option<WpFractionalScaleV1>,
     /// Logical size given by the compositor.
-    pub size: (u32, u32),
+    size: (u32, u32),
     /// Scale in 1/120 steps.
     scale120: u32,
     configured: bool,
@@ -130,8 +138,7 @@ pub struct Surface {
 struct Buffer {
     wl: wl_buffer::WlBuffer,
     pool: wl_shm_pool::WlShmPool,
-    map: *mut u32,
-    len: usize,
+    px: Pixels,
     busy: Arc<AtomicBool>,
     have: Vec<u64>,
 }
@@ -140,8 +147,6 @@ impl Drop for Buffer {
     fn drop(&mut self) {
         self.wl.destroy();
         self.pool.destroy();
-        // SAFETY: `map` is a live mapping of `len` pixels that only this buffer uses.
-        unsafe { mm::munmap(self.map.cast(), self.len * 4).ok() };
     }
 }
 
@@ -158,32 +163,29 @@ impl Drop for Surface {
     }
 }
 
-/// Where a surface goes and how it behaves.
-pub enum Placement {
-    /// Covers the whole output and takes the keyboard.
-    Full,
-    /// Shows only `rect` (logical pixels) and lets all input through to the game.
-    Pinned(Rect),
-}
-
 /// Names of the protocols that the compositor supports.
 pub fn protocols() -> Result<Vec<String>, String> {
     let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland compositor: {e}"))?;
-    let (globals, _queue) = registry_queue_init::<Shell>(&conn).map_err(|e| e.to_string())?;
+    let (globals, _queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
     Ok(globals.contents().with_list(|l| l.iter().map(|g| g.interface.clone()).collect()))
 }
 
-impl Shell {
-    pub fn connect() -> Result<(Shell, EventQueue<Shell>), String> {
-        let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland compositor: {e}"))?;
-        let (globals, mut queue) = registry_queue_init::<Shell>(&conn).map_err(|e| e.to_string())?;
+pub fn connect() -> Result<Shell, Problem> {
+    State::connect()
+}
+
+impl State {
+    fn connect() -> Result<Shell, Problem> {
+        let other = |e: &dyn fmt::Display| Problem::Other(e.to_string());
+        let conn = Connection::connect_to_env().map_err(|e| Problem::Other(format!("no Wayland compositor: {e}")))?;
+        let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| other(&e))?;
         let qh = queue.handle();
-        let need = |what: &str| format!("the compositor does not support {what}");
+        let need = |what: &str| Problem::Other(format!("the compositor does not support {what}"));
         let seat: Option<wl_seat::WlSeat> = globals.bind(&qh, 1..=8, ()).ok();
-        let mut shell = Shell {
+        let mut st = State {
             compositor: globals.bind(&qh, 4..=6, ()).map_err(|_| need("wl_compositor 4"))?,
             shm: globals.bind(&qh, 1..=1, ()).map_err(|_| need("wl_shm"))?,
-            layer_shell: globals.bind(&qh, 1..=4, ()).map_err(|_| need("wlr-layer-shell"))?,
+            layer_shell: globals.bind(&qh, 1..=4, ()).map_err(|_| Problem::NoLayerShell)?,
             viewporter: globals.bind(&qh, 1..=1, ()).ok(),
             fractional: globals.bind(&qh, 1..=1, ()).ok(),
             cursor_shapes: globals.bind(&qh, 1..=1, ()).ok(),
@@ -193,9 +195,7 @@ impl Shell {
             keyboard: None,
             pointer: None,
             cursor_device: None,
-            keymap: None,
-            compose: load_compose(),
-            mods: Components::default(),
+            keys: Keys::new(),
             repeat_rate: Some((Duration::from_millis(400), Duration::from_millis(33))),
             repeating: None,
             held: Vec::new(),
@@ -207,20 +207,19 @@ impl Shell {
             offer: None,
             own_text: None,
             surface: None,
+            previous: None,
             events: Vec::new(),
             conn,
             qh,
         };
-        if let (Some(m), Some(s)) = (&shell.clipboard, &seat) {
-            shell.data_device = Some(m.get_data_device(s, &shell.qh, ()));
+        if let (Some(m), Some(s)) = (&st.clipboard, &seat) {
+            st.data_device = Some(m.get_data_device(s, &st.qh, ()));
         }
-        queue.roundtrip(&mut shell).map_err(|e| e.to_string())?;
-        Ok((shell, queue))
+        queue.roundtrip(&mut st).map_err(|e| other(&e))?;
+        Ok(Shell { queue, st })
     }
 
-    /// Creates the surface. A previous one disappears only after the new one is complete, so
-    /// switching between placements does not flicker.
-    pub fn open(&mut self, place: &Placement) -> Option<Surface> {
+    fn open(&mut self, place: &Placement) {
         let wl = self.compositor.create_surface(&self.qh, ());
         let layer = self.layer_shell.get_layer_surface(
             &wl,
@@ -255,7 +254,7 @@ impl Shell {
         };
         wl.commit();
         self.cursor = None;
-        self.surface.replace(Surface {
+        let old = self.surface.replace(Surface {
             wl,
             layer,
             viewport,
@@ -269,30 +268,31 @@ impl Shell {
             buffer_size: (0, 0),
             keyboard: matches!(place, Placement::Full),
             input: Vec::new(),
-        })
+        });
+        // Keep the older one if two changes follow each other before anything was drawn.
+        self.previous = self.previous.take().or(old);
     }
 
-    pub fn close(&mut self) {
+    fn close(&mut self) {
         self.surface = None;
+        self.previous = None;
         self.repeating = None;
         self.held.clear();
         self.pointer_here = false;
     }
 
-    /// Takes or gives up the keyboard (an embedded program gets it while it is in use).
     /// Takes effect with the next commit, which this does itself.
-    pub fn set_keyboard(&mut self, on: bool) {
+    fn set_keyboard(&mut self, on: bool) {
         if let Some(s) = self.surface.as_mut().filter(|s| s.keyboard != on) {
             s.keyboard = on;
             let k = if on { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::None };
             s.layer.set_keyboard_interactivity(k);
             s.wl.commit();
+            self.conn.flush().ok();
         }
     }
 
-    /// Where the overlay takes input. Starts with everything; then, from back to front, `false`
-    /// cuts a rectangle out (an embedded program is there) and `true` takes it back.
-    pub fn set_input(&mut self, areas: &[(bool, Rect)]) {
+    fn set_input(&mut self, areas: &[(bool, Rect)]) {
         let Some(s) = self.surface.as_mut().filter(|s| s.input != areas) else { return };
         s.input = areas.to_vec();
         let region = self.compositor.create_region(&self.qh, ());
@@ -311,11 +311,7 @@ impl Shell {
         s.wl.commit();
     }
 
-    pub fn flush(&self) {
-        self.conn.flush().ok();
-    }
-
-    pub fn set_cursor(&mut self, icon: egui::CursorIcon) {
+    fn set_cursor(&mut self, icon: egui::CursorIcon) {
         use egui::CursorIcon as C;
         if self.cursor == Some(icon) || !self.pointer_here {
             return;
@@ -347,12 +343,7 @@ impl Shell {
         }
     }
 
-    /// The text in the clipboard came from the overlay and is gone when it ends.
-    pub fn has_copied(&self) -> bool {
-        self.own_text.is_some()
-    }
-
-    pub fn copy(&mut self, text: String) {
+    fn copy(&mut self, text: String) {
         let (Some(m), Some(d)) = (&self.clipboard, &self.data_device) else { return };
         let text: Arc<str> = text.into();
         let src = m.create_data_source(&self.qh, text.clone());
@@ -363,8 +354,8 @@ impl Shell {
         self.own_text = Some((src, text));
     }
 
-    /// Reads the clipboard on another thread and hands the text to `done`.
-    pub fn read_clipboard(&self, done: impl FnOnce(String) + Send + 'static) {
+    /// Reads the clipboard on another thread.
+    fn read_clipboard(&self, done: Box<dyn FnOnce(String) + Send>) {
         if let Some((_, t)) = &self.own_text {
             return done(t.to_string());
         }
@@ -381,25 +372,18 @@ impl Shell {
         });
     }
 
-    /// True when a new frame may be drawn now.
-    pub fn ready(&self) -> bool {
-        self.surface.as_ref().is_some_and(|s| s.configured && !s.frame_pending)
-    }
-
-    pub fn scale(&self) -> f32 {
+    fn scale(&self) -> f32 {
         self.surface.as_ref().map_or(1.0, |s| s.scale120 as f32 / 120.0)
     }
 
-    /// Size of the next frame in buffer pixels.
-    pub fn buffer_size(&self) -> (i32, i32) {
+    fn buffer_size(&self) -> (i32, i32) {
         self.surface.as_ref().map_or((1, 1), |s| {
             let f = |v: u32| ((v as u64 * s.scale120 as u64 + 60) / 120).max(1) as i32;
             (f(s.size.0), f(s.size.1))
         })
     }
 
-    /// Draws what changed and shows it. The renderer must have been prepared for `buffer_size`.
-    pub fn present(&mut self, r: &Renderer) -> Result<(), String> {
+    fn present(&mut self, r: &Renderer) -> Result<(), String> {
         let size = self.buffer_size();
         let Some(s) = &mut self.surface else { return Ok(()) };
         if s.buffer_size != size {
@@ -418,9 +402,7 @@ impl Shell {
                 s.buffers.last_mut().unwrap()
             }
         };
-        // SAFETY: the mapping is `len` pixels long and the compositor has released it.
-        let px = unsafe { std::slice::from_raw_parts_mut(buf.map, buf.len) };
-        r.paint(px, &mut buf.have);
+        r.paint(buf.px.get(), &mut buf.have);
         buf.busy.store(true, Relaxed);
         s.wl.attach(Some(&buf.wl), 0, 0);
         for [x, y, w, h] in &damage.rects {
@@ -447,20 +429,7 @@ impl Shell {
         Ok(())
     }
 
-    pub fn keys_held(&self) -> bool {
-        !self.held.is_empty()
-    }
-
-    pub fn stop_repeat(&mut self) {
-        self.repeating = None;
-    }
-
-    /// Time until the held key should repeat.
-    pub fn repeat_in(&self) -> Option<Duration> {
-        self.repeating.map(|(_, t)| t.saturating_duration_since(Instant::now()))
-    }
-
-    pub fn tick_repeat(&mut self) {
+    fn tick_repeat(&mut self) {
         let Some((key, at)) = self.repeating else { return };
         let Some((_, every)) = self.repeat_rate else { return };
         if Instant::now() >= at {
@@ -469,74 +438,114 @@ impl Shell {
         }
     }
 
-    fn egui_mods(&self) -> egui::Modifiers {
-        let m = self.mods.mods;
-        let ctrl = m.contains(ModifierMask::CONTROL);
-        egui::Modifiers {
-            alt: m.contains(ModifierMask::ALT),
-            ctrl,
-            shift: m.contains(ModifierMask::SHIFT),
-            mac_cmd: false,
-            command: ctrl,
-        }
-    }
-
     fn key(&mut self, code: u32, pressed: bool, repeat: bool) {
-        let Some(map) = &self.keymap else { return };
-        let keycode = Keycode::from_evdev(code);
-        let m = self.mods.mods;
-        let mut syms: Vec<(Keysym, Option<char>)> = map
-            .lookup(self.mods.group, m, keycode)
-            .into_iter()
-            .map(|p| (p.keysym(), p.char()))
-            .collect();
-        // Shortcuts use the first layout when the active one has no Latin letters.
-        let latin = |syms: &[(Keysym, Option<char>)]| syms.iter().find_map(|(s, _)| key_of(*s));
-        let key = latin(&syms).or_else(|| {
-            let first: Vec<_> = map
-                .lookup(GroupIndex::ZERO, ModifierMask::NONE, keycode)
-                .into_iter()
-                .map(|p| (p.keysym(), None))
-                .collect();
-            latin(&first)
-        });
-        if let Some(key) = key {
-            self.events.push(Event::Key { key, pressed, repeat });
-        }
-        let shortcut = m.contains(ModifierMask::CONTROL)
-            || m.contains(ModifierMask::ALT)
-            || m.contains(ModifierMask::SUPER);
-        if !pressed || shortcut {
-            return;
-        }
-        if let Some((table, state)) = &mut self.compose {
-            use xkb::compose::FeedResult;
-            let mut out = Vec::new();
-            for (s, c) in syms.drain(..) {
-                match table.feed(state, s) {
-                    None => out.push((s, c)),
-                    Some(FeedResult::Composed { string, keysym }) => match (string, keysym) {
-                        (Some(t), _) => out.extend(t.chars().map(|c| (s, Some(c)))),
-                        (None, Some(k)) => out.push((k, k.char())),
-                        _ => {}
-                    },
-                    Some(_) => {}
-                }
-            }
-            syms = out;
-        }
-        let text: String = syms.iter().filter_map(|(_, c)| *c).filter(|c| !c.is_control()).collect();
-        if !text.is_empty() {
-            self.events.push(Event::Text(text));
-        }
+        self.keys.key(Keycode::from_evdev(code), pressed, repeat, &mut self.events);
     }
 }
 
-fn load_compose() -> Option<(xkb::compose::ComposeTable, xkb::compose::State)> {
-    let ctx = xkb::Context::default();
-    let table = ctx.compose_table_builder().build(&mut Vec::new())?;
-    let state = table.create_state();
-    Some((table, state))
+impl Screen for Shell {
+    fn events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.st.events)
+    }
+
+    fn pump(&mut self) -> Result<(), String> {
+        self.queue.dispatch_pending(&mut self.st).map_err(|e| gone(&e))?;
+        self.st.tick_repeat();
+        Ok(())
+    }
+
+    fn wait(&mut self, [a, b]: [BorrowedFd; 2], limit: Option<Duration>) -> Result<[bool; 2], String> {
+        let busy = |e: &WaylandError| matches!(e, WaylandError::Io(e) if e.kind() == std::io::ErrorKind::WouldBlock);
+        match self.queue.flush() {
+            // The compositor is busy; the rest goes out with the next turn.
+            Err(e) if busy(&e) => {}
+            r => r.map_err(|e| gone(&e))?,
+        }
+        let Some(guard) = self.queue.prepare_read() else { return Ok([false; 2]) };
+        let [display, a, b] = sys::wait_any([guard.connection_fd(), a, b], limit);
+        if display {
+            match guard.read() {
+                Err(e) if !busy(&e) => return Err(gone(&e)),
+                _ => {}
+            }
+        }
+        Ok([a, b])
+    }
+
+    fn due(&self) -> Option<Duration> {
+        self.st.repeating.map(|(_, t)| t.saturating_duration_since(Instant::now()))
+    }
+
+    fn open(&mut self, place: &Placement) {
+        self.st.open(place);
+    }
+
+    fn close(&mut self) {
+        self.st.close();
+    }
+
+    fn size(&self) -> Option<(u32, u32)> {
+        self.st.surface.as_ref().map(|s| s.size)
+    }
+
+    fn scale(&self) -> f32 {
+        self.st.scale()
+    }
+
+    fn buffer_size(&self) -> (i32, i32) {
+        self.st.buffer_size()
+    }
+
+    /// While a frame is on its way to the screen its callback wakes us.
+    fn ready_in(&self) -> Option<Duration> {
+        self.st.surface.as_ref().is_some_and(|s| s.configured && !s.frame_pending).then_some(Duration::ZERO)
+    }
+
+    fn present(&mut self, r: &Renderer) -> Result<(), String> {
+        self.st.present(r)?;
+        self.st.previous = None;
+        Ok(())
+    }
+
+    fn keys_held(&self) -> bool {
+        !self.st.held.is_empty()
+    }
+
+    fn stop_repeat(&mut self) {
+        self.st.repeating = None;
+    }
+
+    fn set_keyboard(&mut self, on: bool) {
+        self.st.set_keyboard(on);
+    }
+
+    fn set_input(&mut self, areas: &[(bool, Rect)]) {
+        self.st.set_input(areas);
+    }
+
+    fn set_cursor(&mut self, icon: egui::CursorIcon) {
+        self.st.set_cursor(icon);
+    }
+
+    fn copy(&mut self, text: String) {
+        self.st.copy(text);
+    }
+
+    fn has_copied(&self) -> bool {
+        self.st.own_text.is_some()
+    }
+
+    fn read_clipboard(&mut self, done: Box<dyn FnOnce(String) + Send>) {
+        self.st.read_clipboard(done);
+    }
+
+    fn embeds(&self) -> bool {
+        true
+    }
+}
+
+fn gone(e: &dyn fmt::Display) -> String {
+    format!("the connection to the compositor ended: {e}")
 }
 
 fn read_with_timeout(fd: OwnedFd, limit: Duration) -> Option<String> {
@@ -562,60 +571,16 @@ fn read_with_timeout(fd: OwnedFd, limit: Duration) -> Option<String> {
     Some(String::from_utf8_lossy(&out).into_owned())
 }
 
-fn new_buffer(shm: &wl_shm::WlShm, qh: &QueueHandle<Shell>, (w, h): (i32, i32)) -> Result<Buffer, String> {
+fn new_buffer(shm: &wl_shm::WlShm, qh: &QueueHandle<State>, (w, h): (i32, i32)) -> Result<Buffer, String> {
     let len = (w * h) as usize;
-    let fail = |e: rustix::io::Errno| format!("cannot allocate {} KiB of shared memory: {e}", len * 4 / 1024);
-    let fd = fs::memfd_create("wraelay", fs::MemfdFlags::CLOEXEC).map_err(fail)?;
-    fs::ftruncate(&fd, len as u64 * 4).map_err(fail)?;
-    // SAFETY: a fresh mapping of a file that was just sized to exactly this length.
-    let map = unsafe {
-        mm::mmap(
-            std::ptr::null_mut(),
-            len * 4,
-            mm::ProtFlags::READ | mm::ProtFlags::WRITE,
-            mm::MapFlags::SHARED,
-            &fd,
-            0,
-        )
-    }
-    .map_err(fail)?;
+    let (px, fd) = Pixels::new(len)?;
     let pool = shm.create_pool(fd.as_fd(), len as i32 * 4, qh, ());
     let busy = Arc::new(AtomicBool::new(false));
     let wl = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, qh, busy.clone());
-    Ok(Buffer { wl, pool, map: map.cast(), len, busy, have: Vec::new() })
+    Ok(Buffer { wl, pool, px, busy, have: Vec::new() })
 }
 
-fn key_of(s: Keysym) -> Option<egui::Key> {
-    use egui::Key as K;
-    Some(match s {
-        syms::Return | syms::KP_Enter => K::Enter,
-        syms::BackSpace => K::Backspace,
-        syms::Tab | syms::ISO_Left_Tab => K::Tab,
-        syms::Escape => K::Escape,
-        syms::space => K::Space,
-        syms::Delete | syms::KP_Delete => K::Delete,
-        syms::Insert | syms::KP_Insert => K::Insert,
-        syms::Home | syms::KP_Home => K::Home,
-        syms::End | syms::KP_End => K::End,
-        syms::Page_Up | syms::KP_Page_Up => K::PageUp,
-        syms::Page_Down | syms::KP_Page_Down => K::PageDown,
-        syms::Left | syms::KP_Left => K::ArrowLeft,
-        syms::Right | syms::KP_Right => K::ArrowRight,
-        syms::Up | syms::KP_Up => K::ArrowUp,
-        syms::Down | syms::KP_Down => K::ArrowDown,
-        _ => {
-            if let Some(n) = s.name().and_then(|n| n.strip_prefix('F'))
-                && n.parse::<u8>().is_ok()
-            {
-                return K::from_name(&format!("F{n}"));
-            }
-            let c = s.char()?.to_ascii_uppercase();
-            return if c.is_ascii_graphic() { K::from_name(&c.to_string()) } else { None };
-        }
-    })
-}
-
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Shell {
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
     fn event(
         _: &mut Self,
         _: &wl_registry::WlRegistry,
@@ -627,7 +592,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Shell {
     }
 }
 
-impl Dispatch<ZwlrLayerSurfaceV1, ()> for Shell {
+impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
     fn event(
         st: &mut Self,
         layer: &ZwlrLayerSurfaceV1,
@@ -650,7 +615,7 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for Shell {
     }
 }
 
-impl Dispatch<WpFractionalScaleV1, ()> for Shell {
+impl Dispatch<WpFractionalScaleV1, ()> for State {
     fn event(
         st: &mut Self,
         obj: &WpFractionalScaleV1,
@@ -669,7 +634,7 @@ impl Dispatch<WpFractionalScaleV1, ()> for Shell {
     }
 }
 
-impl Dispatch<wl_surface::WlSurface, ()> for Shell {
+impl Dispatch<wl_surface::WlSurface, ()> for State {
     fn event(
         st: &mut Self,
         obj: &wl_surface::WlSurface,
@@ -688,7 +653,7 @@ impl Dispatch<wl_surface::WlSurface, ()> for Shell {
     }
 }
 
-impl Dispatch<wl_callback::WlCallback, ()> for Shell {
+impl Dispatch<wl_callback::WlCallback, ()> for State {
     fn event(
         st: &mut Self,
         _: &wl_callback::WlCallback,
@@ -703,7 +668,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Shell {
     }
 }
 
-impl Dispatch<wl_buffer::WlBuffer, Arc<AtomicBool>> for Shell {
+impl Dispatch<wl_buffer::WlBuffer, Arc<AtomicBool>> for State {
     fn event(
         _: &mut Self,
         _: &wl_buffer::WlBuffer,
@@ -718,7 +683,7 @@ impl Dispatch<wl_buffer::WlBuffer, Arc<AtomicBool>> for Shell {
     }
 }
 
-impl Dispatch<wl_seat::WlSeat, ()> for Shell {
+impl Dispatch<wl_seat::WlSeat, ()> for State {
     fn event(
         st: &mut Self,
         seat: &wl_seat::WlSeat,
@@ -745,7 +710,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for Shell {
     }
 }
 
-impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
     fn event(
         st: &mut Self,
         _: &wl_keyboard::WlKeyboard,
@@ -757,8 +722,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
         use wl_keyboard::Event as E;
         match ev {
             E::Keymap { format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1), fd, size } => {
-                st.keymap = load_keymap(fd, size as usize);
-                if st.keymap.is_none() {
+                st.keys.map = load_keymap(fd, size as usize);
+                if st.keys.map.is_none() {
                     eprintln!("wraelay: the keyboard layout could not be read, typing will not work");
                 }
             }
@@ -779,7 +744,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
                 st.held.retain(|k| *k != key);
                 if pressed {
                     st.held.push(key);
-                    let repeats = st.keymap.as_ref().is_some_and(|m| m.repeats(Keycode::from_evdev(key)));
+                    let repeats = st.keys.map.as_ref().is_some_and(|m| m.repeats(Keycode::from_evdev(key)));
                     st.repeating = match st.repeat_rate {
                         Some((delay, _)) if repeats => Some((key, Instant::now() + delay)),
                         _ => None,
@@ -790,12 +755,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
                 st.key(key, pressed, false);
             }
             E::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
-                st.mods.mods_pressed = ModifierMask(mods_depressed);
-                st.mods.mods_latched = ModifierMask(mods_latched);
-                st.mods.mods_locked = ModifierMask(mods_locked);
-                st.mods.group_locked = GroupIndex(group);
-                st.mods.update_effective();
-                let m = st.egui_mods();
+                st.keys.mods.mods_pressed = ModifierMask(mods_depressed);
+                st.keys.mods.mods_latched = ModifierMask(mods_latched);
+                st.keys.mods.mods_locked = ModifierMask(mods_locked);
+                st.keys.mods.group_locked = GroupIndex(group);
+                st.keys.mods.update_effective();
+                let m = st.keys.modifiers();
                 st.events.push(Event::Mods(m));
             }
             E::RepeatInfo { rate, delay } => {
@@ -824,7 +789,7 @@ fn load_keymap(fd: OwnedFd, size: usize) -> Option<LookupTable> {
     Some(keymap.to_builder().build_lookup_table())
 }
 
-impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
+impl Dispatch<wl_pointer::WlPointer, ()> for State {
     fn event(
         st: &mut Self,
         p: &wl_pointer::WlPointer,
@@ -888,7 +853,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
     }
 }
 
-impl Shell {
+impl State {
     fn flush_scroll(&mut self) {
         let s = std::mem::take(&mut self.scroll);
         if s.px == Vec2::ZERO && s.v120 == Vec2::ZERO || !self.pointer_here {
@@ -903,7 +868,7 @@ impl Shell {
     }
 }
 
-impl Dispatch<wl_data_device::WlDataDevice, ()> for Shell {
+impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
     fn event(
         st: &mut Self,
         _: &wl_data_device::WlDataDevice,
@@ -924,12 +889,12 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Shell {
         }
     }
 
-    event_created_child!(Shell, wl_data_device::WlDataDevice, [
+    event_created_child!(State, wl_data_device::WlDataDevice, [
         wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, Default::default()),
     ]);
 }
 
-impl Dispatch<wl_data_offer::WlDataOffer, std::sync::Mutex<Vec<String>>> for Shell {
+impl Dispatch<wl_data_offer::WlDataOffer, std::sync::Mutex<Vec<String>>> for State {
     fn event(
         _: &mut Self,
         _: &wl_data_offer::WlDataOffer,
@@ -944,7 +909,7 @@ impl Dispatch<wl_data_offer::WlDataOffer, std::sync::Mutex<Vec<String>>> for She
     }
 }
 
-impl Dispatch<wl_data_source::WlDataSource, Arc<str>> for Shell {
+impl Dispatch<wl_data_source::WlDataSource, Arc<str>> for State {
     fn event(
         st: &mut Self,
         src: &wl_data_source::WlDataSource,
@@ -970,7 +935,7 @@ impl Dispatch<wl_data_source::WlDataSource, Arc<str>> for Shell {
     }
 }
 
-impl Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> for Shell {
+impl Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> for State {
     fn event(
         _: &mut Self,
         _: &WpCursorShapeDeviceV1,
@@ -982,13 +947,13 @@ impl Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> for Shell {
     }
 }
 
-delegate_noop!(Shell: wl_compositor::WlCompositor);
-delegate_noop!(Shell: wl_region::WlRegion);
-delegate_noop!(Shell: ignore wl_shm::WlShm);
-delegate_noop!(Shell: wl_shm_pool::WlShmPool);
-delegate_noop!(Shell: wl_data_device_manager::WlDataDeviceManager);
-delegate_noop!(Shell: ZwlrLayerShellV1);
-delegate_noop!(Shell: WpViewporter);
-delegate_noop!(Shell: WpViewport);
-delegate_noop!(Shell: WpFractionalScaleManagerV1);
-delegate_noop!(Shell: WpCursorShapeManagerV1);
+delegate_noop!(State: wl_compositor::WlCompositor);
+delegate_noop!(State: wl_region::WlRegion);
+delegate_noop!(State: ignore wl_shm::WlShm);
+delegate_noop!(State: wl_shm_pool::WlShmPool);
+delegate_noop!(State: wl_data_device_manager::WlDataDeviceManager);
+delegate_noop!(State: ZwlrLayerShellV1);
+delegate_noop!(State: WpViewporter);
+delegate_noop!(State: WpViewport);
+delegate_noop!(State: WpFractionalScaleManagerV1);
+delegate_noop!(State: WpCursorShapeManagerV1);

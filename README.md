@@ -1,8 +1,8 @@
 # Wraelay
 
 A free overlay for Path of Exile 2 on Linux, made for the [niri](https://github.com/niri-wm/niri)
-compositor. Press one key and it opens above the fullscreen game, like the Steam overlay. Press the
-key or Escape and you are back in the game.
+compositor. It also works on GNOME, on X11 and on other Wayland compositors. Press one key and it opens
+above the fullscreen game, like the Steam overlay. Press the key or Escape and you are back in the game.
 
 ![The overlay with the build, exchange and notes windows open](docs/overlay.png)
 
@@ -36,13 +36,13 @@ Contents: [Requirements](#requirements), [Installation](#installation),
 | What | Needed for | On Gentoo |
 | --- | --- | --- |
 | An x86_64 processor. AVX is not needed | everything | |
-| niri 25.02 or newer. Any Wayland compositor with `wlr-layer-shell` works too, but there you bind the key yourself | the overlay | `gui-wm/niri` from GURU |
-| `xwayland-satellite` | Steam and the game, not the overlay | `gui-apps/xwayland-satellite` from GURU |
+| A desktop: niri 25.02 or newer, GNOME, another Wayland compositor with `wlr-layer-shell` (sway, Hyprland, river, labwc), or any X11 session | the overlay | `gui-wm/niri` from GURU |
+| `xwayland-satellite` | Steam and the game on niri, not the overlay | `gui-apps/xwayland-satellite` from GURU |
 | glibc 2.31, `libwayland-client`, `libxkbcommon`, a Vulkan loader and driver | only the built-in Path of Building | `dev-libs/wayland x11-libs/libxkbcommon media-libs/vulkan-loader`, and `media-libs/mesa` with `USE=vulkan` |
 | A browser: Firefox, LibreWolf, Zen, Waterfox, Chrome, Chromium, Brave, Vivaldi, Edge or a relative | only websites inside the overlay | for example `www-client/firefox-bin` |
 
 The overlay itself is linked statically and brings its fonts along. It needs nothing from the table
-except a processor and a compositor. If something for Path of Building or for websites is missing,
+except a processor and a desktop. If something for Path of Building or for websites is missing,
 only that part is affected: Path of Building opens as a website, and websites open in your normal
 browser.
 
@@ -60,15 +60,15 @@ is short.
 
 ## Installation
 
-1. Download `wraelay-1.0.2-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
+1. Download `wraelay-1.1.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
    it, anywhere:
 
    ```sh
-   tar -xf wraelay-1.0.2-linux-x86_64.tar.xz
-   cd wraelay-1.0.2-linux-x86_64
+   tar -xf wraelay-1.1.0-linux-x86_64.tar.xz
+   cd wraelay-1.1.0-linux-x86_64
    ```
 
-2. Run the installer inside your niri session, as your normal user and without `sudo`:
+2. Run the installer inside your desktop session, as your normal user and without `sudo`:
 
    ```sh
    ./wraelay install
@@ -91,7 +91,10 @@ is short.
    Every line with `WARN` or `FAIL` is followed by what to do about it. Warnings do not stop the
    overlay.
 
-4. Press the key. niri needs no restart. The unpacked folder is not needed any more.
+4. Press the key. Nothing needs a restart. The unpacked folder is not needed any more.
+
+On niri and GNOME the installer binds the key. On other desktops it says what to add where, see
+[On other desktops](#on-other-desktops).
 
 What the installer does, and nothing else:
 
@@ -100,23 +103,40 @@ What the installer does, and nothing else:
 * writes `~/.config/niri/wraelay.kdl` with the key and adds one `include` line to
   `~/.config/niri/config.kdl`. Before niri 25.11, which has no `include`, it adds marked lines to the
   `binds` section instead. The old file is kept as `config.kdl.before-wraelay`. The result is checked
-  with `niri validate`, and if niri does not accept it, the old file is put back.
+  with `niri validate`, and if niri does not accept it, the old file is put back,
+* or, on GNOME, adds one entry to the custom shortcuts of the keyboard settings.
 
 The overlay starts by itself with the first press of the key. There is nothing to add to the
 autostart, and no service.
 
-### On other compositors
+### On other desktops
 
-Run `./wraelay install --no-key` and bind a key to `~/.local/bin/wraelay toggle`. Examples:
+Everything except the key is installed in the same way. Bind a key to this command:
+`~/.local/bin/wraelay toggle`. Examples:
 
 ```
-# sway
+# sway, in ~/.config/sway/config
 bindsym $mod+g exec ~/.local/bin/wraelay toggle
-# Hyprland
+# i3, in ~/.config/i3/config
+bindsym $mod+g exec --no-startup-id ~/.local/bin/wraelay toggle
+# Hyprland, in ~/.config/hypr/hyprland.conf
 bind = SUPER, G, exec, ~/.local/bin/wraelay toggle
+# Xfce, in a terminal, with your user name
+xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super>g' -n -t string -s '/home/YOU/.local/bin/wraelay toggle'
 ```
 
-GNOME has no `wlr-layer-shell`, so this version does not work there.
+Other desktops have a page for keyboard shortcuts in their settings.
+
+### What is different on GNOME and X11
+
+* Websites and Path of Building open in windows of their own, and the overlay closes so that you see
+  them. Only compositors with `wlr-layer-shell` can show them inside the overlay.
+* On X11 without a compositor such as picom, the game stands still behind the open overlay, as a
+  picture. It goes on running. Pinned windows are not see-through there.
+* On GNOME the overlay closes when you switch to another window.
+* With several monitors on GNOME, the overlay may open on the wrong one when the game runs as a Wayland
+  program (`PROTON_ENABLE_WAYLAND=1`). Proton starts games as X11 programs by default, and then it opens
+  above the game.
 
 ## Setting it up with an AI assistant
 
@@ -126,10 +146,11 @@ Rules:
 
 * Nothing here needs root except installing missing packages. Ask the person before you install
   packages, and let them type their password themselves.
-* Do not edit the niri configuration by hand. `wraelay install` does it, checks it and can undo it.
+* Do not edit the niri configuration by hand. `wraelay install` does it, checks it and can undo it. The
+  same goes for the shortcuts of GNOME.
 * Do not change files of the game or of Steam, and do not add scripts that press keys in the game.
   That is against the rules of the game.
-* Run the commands in a terminal inside the niri session. Over SSH or in a text console the overlay
+* Run the commands in a terminal inside the desktop session. Over SSH or in a text console the overlay
   cannot open.
 
 Steps, each with its check:
@@ -137,11 +158,12 @@ Steps, each with its check:
 1. Look at the computer.
 
    ```sh
-   uname -m; niri --version; echo "$XDG_RUNTIME_DIR $WAYLAND_DISPLAY $NIRI_SOCKET"
+   uname -m; echo "$XDG_RUNTIME_DIR|$XDG_CURRENT_DESKTOP|$WAYLAND_DISPLAY|$DISPLAY|$NIRI_SOCKET"; niri --version
    ```
 
-   Expected: `x86_64`, niri 25.02 or newer, and three paths or names. If the last line is empty, this
-   is not a niri session: ask the person to open a terminal in niri.
+   Expected: `x86_64`, a folder first, and `WAYLAND_DISPLAY` or `DISPLAY`. In a niri session
+   `NIRI_SOCKET` is there too, and niri is 25.02 or newer. If the person uses niri and `NIRI_SOCKET` is
+   empty, ask them to open a terminal in niri. If neither display is there, this is no desktop session.
 
 2. Unpack the archive. If there is a `.sha256` file next to it, compare first:
    `sha256sum -c wraelay-*.tar.xz.sha256`.
@@ -158,15 +180,17 @@ Steps, each with its check:
 
 4. Install: `./wraelay install`, or with the key that the person wants: `./wraelay install --key Mod+X`.
    The exit code is 0 if everything worked. If the key is already taken, the program says by what, and
-   changes nothing in the niri configuration. Ask for another key then.
+   changes no key. Ask for another key then. On a desktop other than niri and GNOME the exit code is 1
+   and the output says how to bind the key: everything else is installed. Show the person the change,
+   make it, and reload their window manager as it needs.
 
 5. Verify.
 
    | Command | Expected |
    | --- | --- |
-   | `~/.local/bin/wraelay version` | `wraelay 1.0.2`, or newer |
-   | `niri validate` | `config is valid` |
-   | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass` |
+   | `~/.local/bin/wraelay version` | `wraelay 1.1.0`, or newer |
+   | `niri validate`, only on niri | `config is valid` |
+   | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass`. On other desktops than niri and GNOME `Key` stays `warn` |
    | `~/.local/bin/wraelay show; sleep 1; ~/.local/bin/wraelay status` | `running (process …, … MB), open` |
    | `~/.local/bin/wraelay hide; sleep 1; ~/.local/bin/wraelay status` | the same with `closed` |
 
@@ -174,7 +198,7 @@ Steps, each with its check:
 
    | Warning | What to do, with root rights |
    | --- | --- |
-   | `X11 programs` | `emerge gui-apps/xwayland-satellite` (GURU). Without it neither Steam nor the game starts in niri |
+   | `X11 programs`, only on niri | `emerge gui-apps/xwayland-satellite` (GURU). Without it neither Steam nor the game starts in niri |
    | `Graphics`: no Vulkan driver | set `VIDEO_CARDS` in `/etc/portage/make.conf`, `USE=vulkan` for `media-libs/mesa`, then `emerge --changed-use media-libs/mesa` |
    | `Path of Building`: libraries are missing | `emerge dev-libs/wayland x11-libs/libxkbcommon media-libs/vulkan-loader` |
    | `Browser` | `emerge www-client/firefox-bin`, or leave it: websites then open in the default browser |
@@ -344,7 +368,7 @@ wraelay version
 
 Tools: `build`, `item`, `exchange`, `campaign`, `regex`, `notes`, `web`, `settings`.
 
-So a tool can have its own key. Add it to the `binds` section of your niri configuration:
+So a tool can have its own key. On niri, add it to the `binds` section of your configuration:
 
 ```
 Mod+N { spawn "/home/YOU/.local/bin/wraelay" "toggle" "notes"; }
@@ -362,7 +386,7 @@ Mod+N { spawn "/home/YOU/.local/bin/wraelay" "toggle" "notes"; }
 | `~/.local/state/wraelay/state.json` | notes, builds, timers, checklist, window positions |
 | `~/.local/state/wraelay/*.log` | messages of the overlay (`daemon.log`), Path of Building and the browser |
 | `~/.cache/wraelay/` | pages and pictures. Can be deleted at any time |
-| `~/.config/niri/wraelay.kdl` | the key |
+| `~/.config/niri/wraelay.kdl` | the key on niri |
 | `$XDG_RUNTIME_DIR/wraelay-*.sock` | how a key press reaches the running overlay |
 
 ## Update
@@ -396,7 +420,8 @@ From 1.0.0 or 1.0.1, or if you want to do it by hand:
 ~/.local/bin/wraelay uninstall
 ```
 
-This removes the programs, the menu entry and the key, and puts the niri configuration back as it was.
+This removes the programs, the menu entry and the key, and puts the niri configuration back as it was. A key
+that you added to your own configuration is yours to remove.
 Notes, builds and settings stay. `wraelay uninstall --purge` removes those too.
 
 ## Troubleshooting
@@ -406,12 +431,13 @@ computer".
 
 | Problem | What to do |
 | --- | --- |
-| The key does nothing | Run `~/.local/bin/wraelay toggle` in a terminal and read what it says. If that opens the overlay, the key is the problem: `niri validate`, then `~/.local/bin/wraelay install --key Mod+F1` |
-| `this compositor has no wlr-layer-shell` | You are in a session without that protocol, such as GNOME. Use niri, sway, Hyprland, river or labwc |
+| The key does nothing | Run `~/.local/bin/wraelay toggle` in a terminal and read what it says. If that opens the overlay, the key is the problem: on niri run `niri validate`, then `~/.local/bin/wraelay install --key Mod+F1` |
+| `this compositor has no wlr-layer-shell and runs no X11 programs` | Turn on XWayland, or use a compositor with this protocol, such as niri, sway, Hyprland, river or labwc |
 | `XDG_RUNTIME_DIR is not set` | The session was started without elogind or systemd-logind. On OpenRC: `emerge sys-auth/elogind`, `rc-update add elogind boot`, and log in again |
-| The overlay opens behind the game | It cannot happen with niri, where the overlay layer is above fullscreen windows. In gamescope the game covers everything: run the game without gamescope |
+| The overlay opens behind the game | On Wayland with `wlr-layer-shell` this cannot happen, because the overlay layer is above fullscreen windows. In gamescope the game covers everything: run the game without gamescope |
 | The game is darker or slower while a window is pinned | While anything is above the game, the compositor has to combine both pictures. Unpin the window, or lower `pin_opacity` for a lighter look |
-| The item check does not see the item | Press Ctrl+C while you point at the item, then the key. If `wl-paste` in a terminal does not show the item either, the clipboard does not get out of the game: update xwayland-satellite |
+| X11: the game flickers or stays on top | Set the game to "Windowed Fullscreen" instead of "Fullscreen" |
+| The item check does not see the item | Press Ctrl+C while you point at the item, then the key. If `wl-paste` in a terminal does not show the item either, the clipboard does not get out of the game: on niri update xwayland-satellite |
 | "The trade site allows the next search in 30 seconds" | Wait. The site limits searches per address, and a browser with trade tabs counts too |
 | The tree does not show "In the game" | The log has no passive yet, or the folder of the game is not known. See the next line |
 | The campaign window does not follow | Settings must show the folder of the game. The log appears after the first start of the game: `logs/Client.txt` |
@@ -450,17 +476,21 @@ for and nothing about you.
 
 ## Limits
 
-* Linux on x86_64 with a compositor that has `wlr-layer-shell`. No GNOME, no X11 session, no Windows.
+* Linux on x86_64. No Windows, and no support for the keys of every desktop.
 * Windows that a program opens as separate programs, such as the file chooser of the browser, appear
   behind the game. Close the overlay and look at the desktop, or set `embed` to `false`.
 * The overlay is for one screen: it opens on the one that has the focus.
 * Prices are what others ask or paid. Rare items are hard to compare; look at several offers.
-* What was tested: installation, keys, all tools, websites inside the overlay, update and removal, on
-  Gentoo with niri 26.04, above stand-ins for the game that run fullscreen with a captured mouse, as
-  X11 and as Wayland programs.
+* What was tested, always above stand-ins for the game that run fullscreen:
+  * Gentoo with niri 26.04: installation, keys, all tools, websites inside the overlay, update and
+    removal.
+  * Gentoo with GNOME 50 on Wayland, in a session without a real screen: installation, keys, typing,
+    clipboard, pinned windows, switching windows, two monitors, websites, update and removal.
+  * Gentoo with i3 on X11, with and without picom: installation, keys, search, pinned windows, websites.
+    And an X server without any window manager: also the clipboard and two monitors.
 * What was not tested: the overlay above the game itself, the window of the built-in Path of Building,
-  and computers with other graphics drivers than the one it was made on. If something is wrong there,
-  please [report it](#report-a-problem).
+  computers with other graphics drivers than the one it was made on, GNOME on X11, and other desktops,
+  such as Xfce, Hyprland or sway. If something is wrong there, please [report it](#report-a-problem).
 
 ## Building it yourself
 
@@ -495,6 +525,10 @@ one `wlr-layer-shell` surface on the `overlay` layer, which compositors draw abo
 While the overlay is open the surface takes the keyboard; when it closes, the surface is destroyed and
 the game gets the keyboard back. With pinned windows a small surface without input stays.
 
+On X11 it is a window that the window manager does not touch, like a menu, with an alpha channel if a
+compositor is running. GNOME on Wayland has no layer shell, so the overlay is an X11 window there too,
+but one that GNOME manages, because GNOME gives the keyboard to no other.
+
 The interface is made with [egui](https://github.com/emilk/egui) and drawn by the processor into shared
 memory, only where something changed. That is why it needs no graphics driver and does not disturb the
 game.
@@ -506,14 +540,14 @@ passes everything on to the compositor, but turns its window into another surfac
 | File in `src` | |
 | --- | --- |
 | `main.rs`, `daemon.rs`, `ipc.rs` | command line, background process, socket |
-| `wl.rs`, `raster.rs` | Wayland surface, keyboard, pointer, clipboard; drawing |
+| `screen.rs`, `wl.rs`, `x11.rs`, `raster.rs` | what both displays have in common, Wayland, X11; drawing |
 | `app.rs`, `theme.rs`, `hub.rs` | windows, search field, dock; look; what the tools share |
 | `poe2db.rs`, `page.rs`, `reader.rs` | index, pages and how they are shown |
 | `build.rs`, `pob.rs`, `tree.rs`, `treeview.rs` | builds, codes, passive tree |
 | `item.rs`, `check.rs`, `trade.rs` | item text, item check, trade site |
 | `prices.rs`, `market.rs`, `campaign.rs`, `route.rs`, `game.rs`, `regex.rs`, `notes.rs`, `web.rs` | the other tools |
 | `embed.rs`, `guest.rs` | programs inside the overlay |
-| `config.rs`, `settings.rs`, `doctor.rs`, `install.rs`, `update.rs`, `niri.rs`, `net.rs`, `sys.rs` | settings, checks, installer, updates, network |
+| `config.rs`, `settings.rs`, `doctor.rs`, `install.rs`, `update.rs`, `niri.rs`, `gnome.rs`, `net.rs`, `sys.rs` | settings, checks, installer, updates, network |
 
 ## Licences and thanks
 

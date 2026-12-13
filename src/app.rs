@@ -143,6 +143,8 @@ pub struct App {
     save_at: Instant,
     /// Logical pixels of the screen per unit of the overlay.
     pub zoom: f32,
+    /// Whether other programs can be shown inside the overlay here.
+    pub embeds: bool,
     /// A short message and when it goes away.
     notice: Option<(String, Instant)>,
     pub screen: Rect,
@@ -189,6 +191,7 @@ impl App {
             own: String::new(),
             save_at: Instant::now(),
             zoom: 1.0,
+            embeds: true,
             notice: None,
             screen: Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0)),
         }
@@ -472,12 +475,16 @@ impl App {
         }
     }
 
+    fn inside(&self) -> bool {
+        self.embeds && self.store.cfg.embed
+    }
+
     /// Opens a website in the browser window of the overlay, or in the normal browser.
     pub fn open_url(&mut self, url: &str) {
-        let launch = if self.store.cfg.embed { guest::browser(&self.store.cfg, url) } else { None };
+        let launch = if self.inside() { guest::browser(&self.store.cfg, url) } else { None };
         let done = match launch {
             Some(l) => self.open_guest(guest::BROWSER, &l),
-            None => hub::open_outside(url),
+            None => hub::open_outside(url).map(|()| self.open = false),
         };
         if let Err(e) = done {
             self.say(e);
@@ -489,12 +496,13 @@ impl App {
             self.say("Path of Building is not installed here, so this is its web version.");
             return self.open_url("https://pob.cool/");
         };
-        let done = if self.store.cfg.embed {
+        let done = if self.inside() {
             self.open_guest(guest::POB, &l)
         } else {
             let mut c = crate::sys::detached(&l.program);
             c.args(&l.args);
-            crate::sys::launch(c).map(drop).map_err(|e| e.to_string())
+            // Its window opens behind the overlay.
+            crate::sys::launch(c).map(|_| self.open = false).map_err(|e| e.to_string())
         };
         if let Err(e) = done {
             self.say(e);
@@ -863,7 +871,7 @@ impl App {
                 Notes => self.notes.ui(ui, &mut self.store.state, pins),
                 Web => self.web.ui(ui, &mut self.hub, &mut self.store.cfg),
                 Settings => {
-                    if self.settings.ui(ui, &mut self.hub, &mut self.store.cfg, &mut self.update) {
+                    if self.settings.ui(ui, &mut self.hub, &mut self.store.cfg, &mut self.update, self.embeds) {
                         self.restart = Some("show settings");
                     }
                 }

@@ -27,6 +27,13 @@ fn parse_version(text: &str) -> Option<(u32, u32)> {
     Some((n.next()?.parse().ok()?, n.next()?.parse().ok()?))
 }
 
+/// Whether keys belong into the niri configuration: in a niri session, and where no other desktop
+/// is known, for example in a text console.
+pub fn here() -> bool {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    std::env::var_os("NIRI_SOCKET").is_some() || (config().is_some() && (desktop.is_empty() || desktop.split(':').any(|d| d == "niri")))
+}
+
 /// The file that niri reads. A file in `/etc` cannot be changed by us.
 pub fn config() -> Option<PathBuf> {
     let env = std::env::var_os("NIRI_CONFIG").filter(|v| !v.is_empty()).map(PathBuf::from);

@@ -12,8 +12,10 @@ use std::{
 
 /// One socket per compositor session, so nested or parallel sessions do not mix.
 fn path(ext: &str) -> Result<PathBuf, String> {
-    let dir = sys::runtime_dir().ok_or("XDG_RUNTIME_DIR is not set; run this inside your niri session")?;
-    let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
+    let dir = sys::runtime_dir().ok_or("XDG_RUNTIME_DIR is not set; run this inside your desktop session")?;
+    let set = |v| std::env::var(v).ok().filter(|d| !d.is_empty());
+    // An X11 session has names such as ":0".
+    let display = set("WAYLAND_DISPLAY").or_else(|| set("DISPLAY").map(|d| d.replace(':', "x"))).unwrap_or_default();
     let display = display.rsplit('/').next().unwrap_or_default();
     Ok(dir.join(format!("wraelay-{display}.{ext}")))
 }

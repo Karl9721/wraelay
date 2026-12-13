@@ -8,7 +8,6 @@ use crate::{
     hub::{Action, Hub},
     install,
     net::Load,
-    niri,
     theme::{self, ASH, BONE, EMBER, MOSS, icon},
     update::{self, Updater},
 };
@@ -53,9 +52,9 @@ impl Settings {
     }
 
     /// Returns true if the overlay should start again.
-    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, update: &mut Updater) -> bool {
+    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, update: &mut Updater, embeds: bool) -> bool {
         let found = self.found.get_or_insert_with(|| Found {
-            key: niri::shortcut(),
+            key: install::shortcut(),
             browsers: guest::browsers(),
             pob: install::pob_path(cfg),
             game: game::dir(&cfg.game_dir),
@@ -68,7 +67,7 @@ impl Settings {
             ui.spacing_mut().item_spacing.y = 8.0;
             match self.view {
                 View::General => restart = general(ui, hub, cfg, found, update),
-                View::Programs => programs(ui, hub, cfg, found),
+                View::Programs => programs(ui, hub, cfg, found, embeds),
                 View::Check => checks(ui, cfg, &mut self.checks),
             }
         });
@@ -92,7 +91,7 @@ fn general(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, found: &Found, update: 
     row(ui, "Key", |ui| {
         match &found.key {
             Some(k) => ui.label(theme::strong(k)),
-            None => ui.label(theme::dim("not found in the niri configuration")),
+            None => ui.label(theme::dim("no key was found")),
         };
     });
     row(ui, "League for prices", |ui| {
@@ -179,9 +178,13 @@ fn percent(v: &mut f32, max: f32) -> Slider<'_> {
     Slider::new(v, 0.0..=max).custom_formatter(|n, _| format!("{:.0}%", n * 100.0)).custom_parser(|t| Some(t.trim_end_matches('%').trim().parse::<f64>().ok()? / 100.0))
 }
 
-fn programs(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, found: &Found) {
-    ui.checkbox(&mut cfg.embed, "Show websites and Path of Building inside the overlay");
-    ui.checkbox(&mut cfg.pause_programs, "Pause them while the overlay is closed, so the game has the processor for itself");
+fn programs(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, found: &Found, embeds: bool) {
+    if embeds {
+        ui.checkbox(&mut cfg.embed, "Show websites and Path of Building inside the overlay");
+        ui.checkbox(&mut cfg.pause_programs, "Pause them while the overlay is closed, so the game has the processor for itself");
+    } else {
+        ui.label(theme::dim("On this desktop websites and Path of Building open in windows of their own, and the overlay closes."));
+    }
     ui.add_space(6.0);
     row(ui, "Browser", |ui| {
         let name = |p: &PathBuf| p.display().to_string();

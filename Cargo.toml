@@ -1,9 +1,9 @@
 [package]
 name = "wraelay"
-version = "1.0.2"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.92"
-description = "Path of Exile 2 overlay for niri and other wlr-layer-shell Wayland compositors"
+description = "Path of Exile 2 overlay for Linux: niri and other Wayland compositors, GNOME, X11"
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -16,7 +16,11 @@ egui-phosphor = { version = "0.12", default-features = false, features = ["regul
 wayland-client = "0.31.11"
 wayland-protocols = { version = "0.32.9", features = ["client", "staging", "unstable"] }
 wayland-protocols-wlr = { version = "0.3.9", features = ["client"] }
-kbvm = { version = "0.2.0", default-features = false, features = ["compose"] }
+kbvm = { version = "0.2.0", default-features = false, features = ["compose", "x11"] }
+
+# X11, pure Rust as well (does not link libxcb)
+x11rb = { version = "0.14.0", features = ["cursor", "randr", "resource_manager", "shape", "shm", "xfixes", "xkb"] }
+
 rustix = { version = "1.1", features = ["event", "fs", "mm", "net", "pipe", "process", "time", "system"] }
 
 # data and network

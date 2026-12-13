@@ -1,4 +1,4 @@
-//! Wraelay: a Path of Exile 2 overlay for Wayland compositors with wlr-layer-shell.
+//! Wraelay: a Path of Exile 2 overlay for Wayland and X11.
 
 mod app;
 mod build;
@@ -9,6 +9,7 @@ mod daemon;
 mod doctor;
 mod embed;
 mod game;
+mod gnome;
 mod guest;
 mod hub;
 mod install;
@@ -26,6 +27,7 @@ mod raster;
 mod reader;
 mod regex;
 mod route;
+mod screen;
 mod settings;
 mod sys;
 mod theme;
@@ -35,6 +37,7 @@ mod treeview;
 mod update;
 mod web;
 mod wl;
+mod x11;
 
 use std::{
     process::ExitCode,

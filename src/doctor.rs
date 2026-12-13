@@ -1,6 +1,6 @@
 //! Checks whether this computer has what the overlay and the game need.
 
-use crate::{config::Config, game, guest, ipc, net, niri, sys, wl};
+use crate::{config::Config, game, gnome, guest, install, ipc, net, niri, screen, sys, wl, x11};
 use serde::Serialize;
 use std::{
     fmt::Write as _,
@@ -35,7 +35,7 @@ fn check(name: &'static str, state: State, detail: impl Into<String>, fix: impl 
 /// Runs all checks. This takes a few seconds because of the network.
 pub fn run(cfg: &Config) -> Vec<Check> {
     let mut out = vec![session()];
-    out.extend(wayland());
+    out.extend(surface());
     out.extend([shortcut(), xwayland(), processor(), memory(), graphics(), game_files(cfg), path_of_building(cfg), browser(cfg), files(), overlay()]);
     out.extend(internet());
     out
@@ -46,26 +46,45 @@ fn session() -> Check {
         return check("Session", Fail, "XDG_RUNTIME_DIR is not set", "Log in through elogind or systemd-logind, or start niri with a tool that creates the folder (on OpenRC: emerge sys-auth/elogind, rc-update add elogind boot).");
     }
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    match niri::version() {
-        Some((y, m)) => {
-            let here = std::env::var_os("NIRI_SOCKET").is_some();
-            let detail = format!("niri {y}.{m:02}{}", if here { "" } else { " is installed, but this is not a niri session" });
-            check("Session", if here { Pass } else { Warn }, detail, "Run this in a terminal inside niri.")
-        }
-        None => check("Session", Warn, format!("not niri{}", if desktop.is_empty() { String::new() } else { format!(" but {desktop}") }), "The overlay works on every compositor with wlr-layer-shell, but you have to bind the key yourself."),
+    let on = if screen::has_wayland() { "Wayland" } else { "X11" };
+    if gnome::here() {
+        return check("Session", Pass, format!("GNOME on {on}"), "");
+    }
+    let (niri, here) = (niri::version(), std::env::var_os("NIRI_SOCKET").is_some());
+    match niri {
+        Some((y, m)) if here => check("Session", Pass, format!("niri {y}.{m:02}"), ""),
+        Some(_) if !screen::has_wayland() && !screen::has_x11() => check("Session", Warn, "niri is installed, but this is not a niri session", "Run this in a terminal inside niri."),
+        _ => check("Session", Pass, if desktop.is_empty() { on.into() } else { format!("{desktop} on {on}") }, ""),
     }
 }
 
-fn wayland() -> Vec<Check> {
+fn x_window(why: &str) -> Vec<Check> {
+    match x11::see_through() {
+        Err(e) => vec![check("Overlay surface", Fail, e, "Run this in a terminal inside your desktop session.")],
+        Ok(clear) => {
+            let window = check("Overlay surface", Pass, format!("{why}, so the overlay is an X11 window above the game"), "");
+            let extra = check("Extras", if clear { Pass } else { Warn }, if clear { "the game can be seen behind the overlay" } else { "no compositor is running, so the game stands still behind the open overlay" }, "Only cosmetic. A compositor such as x11-misc/picom shows the moving game.");
+            vec![window, extra]
+        }
+    }
+}
+
+fn surface() -> Vec<Check> {
+    if !screen::has_wayland() && screen::has_x11() {
+        return x_window("this is an X11 session");
+    }
     let found = match wl::protocols() {
         Ok(p) => p,
         Err(e) => return vec![check("Overlay surface", Fail, e, "Run this in a terminal inside your Wayland session, not over SSH or from a text console.")],
     };
     let has = |n: &str| found.iter().any(|f| f == n);
+    if !has("zwlr_layer_shell_v1") && screen::has_x11() {
+        return x_window("this compositor has no wlr-layer-shell");
+    }
     let layer = if has("zwlr_layer_shell_v1") {
         check("Overlay surface", Pass, "wlr-layer-shell is supported, so the overlay can be above fullscreen games", "")
     } else {
-        check("Overlay surface", Fail, "this compositor has no wlr-layer-shell", "Use niri, sway, Hyprland, river, labwc or another compositor with this protocol. GNOME does not have it.")
+        check("Overlay surface", Fail, "this compositor has no wlr-layer-shell and runs no X11 programs", "Turn on XWayland, or use a compositor with this protocol, for example niri, sway, Hyprland, river or labwc.")
     };
     let nice = [
         ("wp_fractional_scale_manager_v1", "sharp text on scaled screens"),
@@ -82,10 +101,11 @@ fn wayland() -> Vec<Check> {
 }
 
 fn shortcut() -> Check {
-    match niri::shortcut() {
+    match install::shortcut() {
         Some(k) => check("Key", Pass, format!("{k} opens the overlay"), ""),
-        None if niri::config().is_some() => check("Key", Warn, "no key in the niri configuration opens the overlay", "Run: wraelay install"),
-        None => check("Key", Warn, "there is no niri configuration file", "Bind a key to the command: wraelay toggle"),
+        None if gnome::here() => check("Key", Warn, "no key in the GNOME settings opens the overlay", "Run: wraelay install"),
+        None if niri::here() => check("Key", Warn, "no key in the niri configuration opens the overlay", "Run: wraelay install"),
+        None => check("Key", Warn, "on this desktop the key cannot be checked", "If none opens the overlay yet: bind one to the command \"wraelay toggle\". The installer says how."),
     }
 }
 
