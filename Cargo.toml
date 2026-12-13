@@ -1,0 +1,64 @@
+[package]
+name = "wraelay"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.92"
+description = "Path of Exile 2 overlay for niri and other wlr-layer-shell Wayland compositors"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+# user interface (drawn in software, no GPU driver needed)
+egui = { version = "=0.34.3", default-features = false }
+egui-phosphor = { version = "0.12", default-features = false, features = ["regular", "fill"] }
+
+# Wayland, pure Rust (does not link libwayland)
+wayland-client = "0.31.11"
+wayland-protocols = { version = "0.32.9", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.9", features = ["client"] }
+kbvm = { version = "0.2.0", default-features = false, features = ["compose"] }
+rustix = { version = "1.1", features = ["event", "fs", "mm", "net", "pipe", "process", "time", "system"] }
+
+# data and network
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+scraper = { version = "0.29", default-features = false }
+ureq = { version = "3.6", default-features = false, features = ["rustls", "gzip"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "webp", "jpeg"] }
+flate2 = "1"
+base64 = "0.22"
+roxmltree = { version = "0.21", default-features = false, features = ["std", "positions"] }
+libc = "0.2"
+mimalloc = { version = "0.1.52", default-features = false }
+
+# runs other programs (Path of Building, browser) as overlay surfaces
+[dependencies.wl-proxy]
+version = "0.1.5"
+default-features = false
+features = [
+    "protocol-xdg_shell", "protocol-wlr_layer_shell_unstable_v1",
+    "protocol-linux_dmabuf_v1", "protocol-linux_drm_syncobj_v1", "protocol-drm",
+    "protocol-viewporter", "protocol-fractional_scale_v1", "protocol-presentation_time",
+    "protocol-cursor_shape_v1", "protocol-relative_pointer_unstable_v1",
+    "protocol-pointer_constraints_unstable_v1", "protocol-pointer_gestures_unstable_v1",
+    "protocol-text_input_unstable_v3", "protocol-text_input_unstable_v1",
+    "protocol-xdg_activation_v1",
+    "protocol-xdg_decoration_unstable_v1", "protocol-org_kde_kwin_server_decoration_v1",
+    "protocol-single_pixel_buffer_v1", "protocol-alpha_modifier_v1", "protocol-xdg_output_unstable_v1",
+    "protocol-xdg_foreign_unstable_v2", "protocol-idle_inhibit_unstable_v1",
+    "protocol-fifo_v1", "protocol-commit_timing_v1", "protocol-content_type_v1",
+    "protocol-tearing_control_v1", "protocol-color_management_v1", "protocol-color_representation_v1",
+    "protocol-xdg_toplevel_icon_v1",
+    "protocol-xdg_toplevel_drag_v1", "protocol-xdg_dialog_v1", "protocol-xdg_system_bell_v1",
+]
+
+[profile.release]
+opt-level = 3
+codegen-units = 16
+incremental = true
+debug = false
+panic = "unwind"
+
+# only this crate is rebuilt day to day, so it gets its own settings
+[profile.release.package.wraelay]
+opt-level = 2

@@ -1,0 +1,461 @@
+Waystones	Tablet	Amulets	Rings	Belts	Body Armours	Helmets	Gloves	Boots	Tower Shields	Targes	Crest Shields	Bucklers	Foci	Quivers	Bows	Crossbows	Spears	Quarterstaves	Daggers	Claws	Flails	One Hand Swords	Two Hand Swords	One Hand Axes	Two Hand Axes	One Hand Maces	Two Hand Maces	Talismans	Wands	Staves	Sceptres	Jewels	Charms	Life Flasks	Mana Flasks	Relics
+2		Abyss Pits in Map are twice as likely to have Rewards
+2		Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to #%
+2	10–20	Abysses in Map have #% increased chance to lead to an Abyssal Depths
+2	20–30	Abysses in Map spawn #% increased Monsters
+100000000	1–12	Add #% of maximum Energy Shield to your Ailment Threshold
+100000000	1–12	Add #% of maximum Energy Shield to your Stun Threshold
+200	4–8	#% additional Physical Damage Reduction
+2	2–3	# additional Rare Monsters are spawned from Abysses in Map
+1000000000	2–4	# additional Rooms are revealed on the Trial Map
+1fff8000		Adds # to # Cold Damage
+4088		Adds # to # Cold damage to Attacks
+1fff8000		Adds # to # Fire Damage
+4088		Adds # to # Fire damage to Attacks
+1fff8000		Adds # to # Lightning Damage
+4088		Adds # to # Lightning damage to Attacks
+1fff8000		Adds # to # Physical Damage
+4088		Adds # to # Physical Damage to Attacks
+80000000		Allies in your Presence deal # to # added Attack Cold Damage
+80000000		Allies in your Presence deal # to # added Attack Fire Damage
+80000000		Allies in your Presence deal # to # added Attack Lightning Damage
+80000000		Allies in your Presence deal # to # added Attack Physical Damage
+80000000	25–119	Allies in your Presence deal #% increased Damage
+80000000	5–16	Allies in your Presence have #% increased Attack Speed
+80000000	5–20	Allies in your Presence have #% increased Cast Speed
+80000000	10–39	Allies in your Presence have #% increased Critical Damage Bonus
+80000000	10–38	Allies in your Presence have #% increased Critical Hit Chance
+80000000	3–18	Allies in your Presence have +#% to all Elemental Resistances
+80000000	1–33	Allies in your Presence Regenerate # Life per second
+200000000	44–500	Also grants # Guard
+1000000000		An additional Room is revealed on the Trial Map
+1		Area has patches of Chilled Ground
+1		Area has patches of Ignited Ground
+1		Area has patches of Shocked Ground
+100000000	2–12	Banner Skills have #% increased Area of Effect
+100000000	3–24	Banner Skills have #% increased Duration
+1000000000	5–10	Bosses deal #% reduced Damage
+1000000000	11–30	Bosses take #% increased Damage
+c000	25–200	Bow Attacks have +#% Surpassing chance to fire an additional Projectile
+2	5–15	Breaches in Map have #% increased Pack Size
+10cc00000	1–100	Break #% increased Armour
+1ffe0000	21–80	Causes #% increased Stun Buildup
+2	30–60	#% chance for an extra packs of Monsters around Vaal Beacons in Map
+1000000000	3–9	#% chance for each of your Keys to upgrade on completing a Floor
+60000000		#% chance for Spell Skills to fire # additional Projectiles
+1000000000		#% chance if you were to lose all your Honour to have # Honour instead
+2	10–25	#% chance to add a Vaal Beacon Unique Monster to the Map
+1000000000	6–15	#% chance to Avoid gaining an Affliction
+e00000000	21–35	#% Chance to gain a charge when you kill an enemy
+2	5–10	#% chance to gain an additional Crystal from Vaal Beacons in Map
+c28000	30–50	#% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge
+70040000	30–50	#% chance when you gain a Power Charge to gain an additional Power Charge
+1c000000	30–50	#% chance when you gain an Endurance Charge to gain an additional Endurance Charge
+100000000	2–18	Companions deal #% increased Damage
+100000000	2–18	Companions have #% increased maximum Life
+100000000	1–9	Damage Penetrates #% Cold Resistance
+100000000	1–9	Damage Penetrates #% Fire Resistance
+100000000	1–9	Damage Penetrates #% Lightning Resistance
+100000000	2–6	Damaging Ailments deal damage #% faster
+100000000	3–9	Debuffs on you expire #% faster
+2	20–30	Deferring Favours at Ritual Altars in Map costs #% reduced Tribute
+2	15–30	Delirium Encounters in Map are #% more likely to spawn Unique Bosses
+2	15–30	Delirium Fog in Map applies #% increased Deliriousness to Players
+2	20–30	Delirium Fog in Map dissipates #% slower
+2	6–12	Delirium Fog in Map lasts # additional seconds before dissipating
+2	15–30	Delirium Fog in Map spawns #% increased Fracturing Mirrors
+2	12–26	Delirium Fog in Map spawns #% increased Mirror Shards
+2	15–30	Delirium Monsters in Map have #% increased Pack Size
+100000000	2–18	Empowered Attacks deal #% increased Damage
+2	1	Expeditions contain # Additional Boss encased in ice in Map
+2	1–2	Expeditions contain # Additional Verisium Sentries in Map
+2	1–2	Expeditions contain # buried Strongboxes in Map
+2	1–2	Expeditions contain # Vaal Relics in Map
+2	30–40	Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant
+2	30–40	Expeditions have +#% Surpassing chance to Duplicate Runic Monsters in Map
+2	1	# extra pack of Monsters around Vaal Beacons in Map
+100000000	8	#% faster Curse Activation
+100000000	5–15	#% faster start of Energy Shield Recharge
+2	25–40	Favours Deferred at Ritual Altars in Map reappear #% sooner
+2	3–6	Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute
+10	0.3–0.62	Flasks gain # charges per Second
+1000000000	5–15	Fountains have #% chance to grant double Sacred Water
+100000000	2–15	Fragment Skills deal #% increased Damage
+80	2–5	Gain # Life per Enemy Hit with Attacks
+7fffc088	4–84	Gain # Life per enemy killed
+7fffc088	2–45	Gain # Mana per enemy killed
+100000000	1	Gain # Rage on Melee Hit
+100000000	1–3	Gain # Rage when Hit by an Enemy
+1000000000	30–59	Gain # Sacred Water at the start of the Trial
+1000000000	11–30	Gain # Sacred Water when you complete a Room
+60000000	13–60	Gain #% of Damage as Extra Cold Damage
+60000000	13–60	Gain #% of Damage as Extra Fire Damage
+60000000	13–60	Gain #% of Damage as Extra Lightning Damage
+15e0	8–26	Gain Deflection Rating equal to #% of Evasion Rating
+e00000000	0.15–0.25	Gains # Charges per Second
+1cc00000	1–2	Generate # Glory when you kill an enemy
+1fff8000	2–5	Grants # Life per Enemy Hit
+400000000	51–80	Grants #% of Life Recovery to Minions
+10000	2	Grenade Skills Fire # additional Projectiles
+10000		Grenade Skills Fire an additional Projectile
+10000	1	Grenade Skills have +# Cooldown Use
+10000	2–3	Grenade Skills have +# Cooldown Uses
+100000000	3–6	Hazards have #% Surpassing Chance to Rearm
+100000000	2–24	Herald Skills deal #% increased Damage
+1000000400	12–54	Hits against you have #% reduced Critical Damage Bonus
+100000000	1–9	#% increased Accuracy Rating
+100000000	1–12	#% increased Accuracy Rating with Bows
+100000000	2–12	#% increased amount of Life Leeched
+100000000	1–12	#% increased amount of Mana Leeched
+c00000000	41–80	#% increased Amount Recovered
+100000000	2–6	#% increased Area of Effect
+100000000	4–12	#% increased Area of Effect of Curses
+1000003e4	2–110	#% increased Armour
+be0	6–110	#% increased Armour and Energy Shield
+7e0	6–110	#% increased Armour and Evasion
+100000000	6–18	#% increased Armour Break Duration
+10000001e0	15–110	#% increased Armour, Evasion and Energy Shield
+100000000	9–30	#% increased Armour, Evasion and Energy Shield from Equipped Shield
+100000000	1–12	#% increased Attack Damage
+11fffc080	1–28	#% increased Attack Speed
+100000000	4–9	#% increased Bleeding Duration
+100000000	3–9	#% increased Blind Effect
+100001e00	1–30	#% increased Block chance
+100000000	2–6	#% increased bonuses gained from Equipped Quiver
+10000000	10–30	#% increased bonuses gained from Shapeshifting forms
+16000200c	1–48	#% increased Cast Speed
+2	20–30	#% increased chance for Abyssal monsters in Map to have Abyssal Modifiers
+2	20–30	#% increased chance for Desecrated Currency from Abysses in Map
+100000000	4–12	#% increased chance to inflict Ailments
+160000000	2–100	#% increased chance to Shock
+2	30–60	#% increased chance Vaal Beacon Chests are Rare in Map
+2	25–50	#% increased chance Vaal Beacons summon additional Monsters in Map
+100000008	1–40	#% increased Chaos Damage
+e00000000	23–70	#% increased Charges gained
+100000010	4–40	#% increased Charm Charges gained
+100000010	1–33	#% increased Charm Effect Duration
+100000000	8–24	#% increased Chill Duration on Enemies
+100000008	1–40	#% increased Cold Damage
+100000000	1–5	#% increased Cooldown Recovery Rate
+10000	4–40	#% increased Cooldown Recovery Rate for Grenade Skills
+100000000	3–10	#% increased Cooldown Recovery Rate for throwing Traps
+100000004	6–39	#% increased Critical Damage Bonus
+4000	10–39	#% increased Critical Damage Bonus for Attack Damage
+1fff80c4	10–66	#% increased Critical Hit Chance
+4000	10–38	#% increased Critical Hit Chance for Attacks
+60002000	27–109	#% increased Critical Hit Chance for Spells
+60002000	10–59	#% increased Critical Spell Damage Bonus
+100000000	5–15	#% increased Crossbow Reload speed
+100000000	2–24	#% increased Curse Duration
+160000000	1–25	#% increased Curse Magnitudes
+100000000	3–24	#% increased Damage against Enemies with Fully Broken Armour
+100000000	2–18	#% increased Damage if you have Consumed a Corpse Recently
+100000000	1–15	#% increased Damage while Shapeshifted
+100000000	2–18	#% increased Damage while you have an active Charm
+100000000	2–15	#% increased Damage with Ambushing Skills
+4000	11–45	#% increased Damage with Bow Skills
+100000000	1–12	#% increased Damage with Bows
+100000000	1–12	#% increased Damage with Crossbows
+100000000	1–12	#% increased Damage with Daggers
+100000000	2–18	#% increased Damage with Hits against Rare and Unique Enemies
+100000000	1–12	#% increased Damage with Maces
+100000000	1–15	#% increased Damage with Plant Skills
+100000000	1–12	#% increased Damage with Quarterstaves
+100000000	1–12	#% increased Damage with Spears
+100000000	1–12	#% increased Damage with Swords
+100000000	2–18	#% increased Damage with Warcries
+60000000	31–57	#% increased Decay inflicted
+200000000	16–40	#% increased Duration
+100000000	4–9	#% increased Duration of Damaging Ailments on Enemies
+100000000	3–9	#% increased Duration of Ignite, Shock and Chill on Enemies
+100000000	16–24	#% increased Effect of Notable Passive Skills in Radius
+100000000	16–24	#% increased Effect of Small Passive Skills in Radius
+100000000	2–8	#% increased Effect of your Mark Skills
+2	5–20	#% increased Effectiveness of Rare Breach Monsters in Map
+100000000	2–18	#% increased Elemental Ailment Threshold
+100000000	1–12	#% increased Elemental Damage
+1fff8000	19–139	#% increased Elemental Damage with Attacks
+23e0	6–110	#% increased Energy Shield
+100000000	16–48	#% increased Energy Shield from Equipped Focus
+29e0	16–27	#% increased Energy Shield Recharge Rate
+3e0	6–110	#% increased Evasion and Energy Shield
+1000013e4	2–110	#% increased Evasion Rating
+2	5–10	#% increased Expedition Explosive Area of Effect in Map
+2	15–25	#% increased Expedition Monster Rarity in Map
+2	12–18	#% increased Experience gain in Map
+60000000	25–55	#% increased Exposure Effect
+100000008	1–40	#% increased Fire Damage
+160000000	2–100	#% increased Flammability Magnitude
+100000010	3–40	#% increased Flask Charges gained
+100000000	1–9	#% increased Flask Effect Duration
+10	5–40	#% increased Flask Life Recovery rate
+10	5–40	#% increased Flask Mana Recovery rate
+160000000	6–80	#% increased Freeze Buildup
+100000000	6–18	#% increased Freeze Buildup with Quarterstaves
+100000000	2–30	#% increased Freeze Threshold
+100000000	1–12	#% increased Global Physical Damage
+100000000	8–21	#% increased Glory generation for Banner Skills
+2	25–35	#% increased Gold found in Map
+100000000	2–18	#% increased Hazard Damage
+1000000000	6–45	#% increased Honour restored
+100000000	4–12	#% increased Ignite Magnitude
+100000000	2–12	#% increased Impale Magnitude
+100000000	4–12	#% increased Knockback Distance
+100000000	6–18	#% increased Life Flask Charges gained
+400000000	61–100	#% increased Life Recovered
+100000000	2–12	#% increased Life Recovery from Flasks
+100000000	3–9	#% increased Life Regeneration rate
+ffff8048	5–15	#% increased Light Radius
+100000008	1–40	#% increased Lightning Damage
+100000000	4–12	#% increased Magnitude of Ailments you inflict
+100000000	4–12	#% increased Magnitude of Bleeding you inflict
+cb8000	20–45	#% increased Magnitude of Damaging Ailments you inflict
+100000000	6–18	#% increased Magnitude of Damaging Ailments you inflict with Critical Hits
+100000000	4–12	#% increased Magnitude of Poison you inflict
+100000000	5–15	#% increased Magnitude of Shock you inflict
+100000000	6–18	#% increased Mana Flask Charges gained
+800000000	61–100	#% increased Mana Recovered
+100000000	1–12	#% increased Mana Recovery from Flasks
+1e000200c	1–104	#% increased Mana Regeneration Rate
+e00000000	23–70	#% increased maximum Charges
+100000004	2–50	#% increased maximum Energy Shield
+1000000000	9–45	#% increased maximum Honour
+1000000004	3–25	#% increased maximum Life
+4	3–8	#% increased maximum Mana
+100000000	1–12	#% increased Melee Damage
+100000000	2–18	#% increased Melee Damage if you've dealt a Projectile Attack Hit in the past eight seconds
+1	5–24	#% increased Monster Damage
+1100000100	1–35	#% increased Movement Speed
+2	10–30	#% increased Pack Size for Monsters around Vaal Beacons in Map
+2	5–7	#% increased Pack Size in Map
+100000000	6–15	#% increased Parried Debuff Duration
+100000000	2–24	#% increased Parry Damage
+1fff8000	15–179	#% increased Physical Damage
+100000000	6–18	#% increased Pin Buildup
+100000000	4–9	#% increased Poison Duration
+180000000	8–80	#% increased Presence Area of Effect
+100000000	1–12	#% increased Projectile Damage
+100000000	2–18	#% increased Projectile Damage if you've dealt a Melee Hit in the past eight seconds
+100004000	2–40	#% increased Projectile Speed
+2	15–25	#% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map
+2	30–60	#% increased Quantity of Hiveblood found in Map
+2	13–20	#% increased Quantity of Items dropped by Map Bosses
+1000000000	6–25	#% increased quantity of Keys dropped by Monsters
+1000000000	6–20	#% increased quantity of Relics dropped by Monsters
+2	18–30	#% increased Quantity of Waystones dropped by Map Bosses
+2	30–40	#% increased Quantity of Waystones found in Map
+2	30–60	#% increased Quantity of Wombgifts found in Map
+2	35–60	#% increased Rarity of Items dropped by Map Bosses
+1cc	6–19	#% increased Rarity of Items found
+2	8–12	#% increased Rarity of Items found in Map
+c00000000	41–70	#% increased Recovery rate
+100000000	3–6	#% increased Sand Disk Travel Distance
+100000000	2–15	#% increased Shade duration
+100000000	2–24	#% increased Shock Duration
+100000000	3–9	#% increased Skill Effect Duration
+100000004	1–45	#% increased Spell Damage
+80000000	10–65	#% increased Spirit
+2	15–30	#% increased Stack size of Simulacrum Splinters found in Map
+100000000	6–18	#% increased Stun Buildup
+100000000	8–24	#% increased Stun Buildup with Maces
+100000000	1–12	#% increased Stun Threshold
+100000000	2–24	#% increased Stun Threshold if you haven't been Stunned Recently
+100000000	8–24	#% increased Stun Threshold while Parrying
+100000000	2–18	#% increased Thorns damage
+100000000	2–16	#% increased Totem Damage
+100000000	2–18	#% increased Totem Life
+100000000	2–18	#% increased Totem Placement speed
+100000000	1–12	#% increased Trap Damage
+100000000	4–12	#% increased Warcry Cooldown Recovery Rate
+100000000	2–18	#% increased Warcry Speed
+160000000	3–37	#% increased Withered Magnitude
+c00000000		Instant Recovery
+88	6–9.9	Leech #% of Physical Attack Damage as Life
+88	5–8.9	Leech #% of Physical Attack Damage as Mana
+1fff8000	6–9.9	Leeches #% of Physical Damage as Life
+1fff8000	5–8.9	Leeches #% of Physical Damage as Mana
+1	20–50	#% less effect of Curses on Monsters
+17c	1–36	# Life Regeneration per second
+10000	2	Loads # additional bolts
+10000		Loads an additional bolt
+2	40–80	Map Bosses grant #% increased Experience
+2	1	Map contains # additional Azmeri Spirit
+2	1–2	Map contains # additional Azmeri Spirits
+2	1–2	Map contains # additional Essences
+2	2–3	Map contains # additional Rare Chests
+2	1–2	Map contains # additional Shrines
+2	1–2	Map contains # additional Strongboxes
+2	15–25	Map contains #% increased number of Runic Monster Markers
+2		Map contains an additional Abyss
+2		Map contains an additional Essence
+2		Map contains an additional Shrine
+2		Map contains an additional Strongbox
+2		Map contains an additional Summoning Circle
+2	1	Map has # additional random Modifier
+2	20–40	Map has #% chance to contain four additional Abysses
+2	70–100	Map has #% increased chance to contain a Summoning Circle
+2	70–100	Map has #% increased chance to contain Azmeri Spirits
+2	70–100	Map has #% increased chance to contain Essences
+2	70–100	Map has #% increased chance to contain Rogue Exiles
+2	70–100	Map has #% increased chance to contain Shrines
+2	70–100	Map has #% increased chance to contain Strongboxes
+2	30–40	Map has #% increased Magic Monsters
+2	15–20	Map has #% increased Monster Rarity
+2	25–35	Map has #% increased number of Rare Monsters
+2	1	Map is inhabited by # additional Rogue Exile
+100000000	3–30	Mark Skills have #% increased Skill Effect Duration
+100000000	2–12	Mark Skills have #% increased Use Speed
+1	3–10	-#% maximum Player Resistances
+100000000	2–8	Meta Skills gain #% increased Energy
+1000000000	0.3–0.7	+# metres to Dodge Roll distance
+100000000	1–12	Minions deal #% increased Damage
+100000000	1–12	Minions have #% additional Physical Damage Reduction
+100000000	3–8	Minions have #% increased Area of Effect
+100000000	1–4	Minions have #% increased Attack and Cast Speed
+100000000	8–24	Minions have #% increased Critical Damage Bonus
+100000000	6–9	Minions have #% increased Critical Hit Chance
+180000000	1–50	Minions have #% increased maximum Life
+100000000	1–9	Minions have +#% to all Elemental Resistances
+100000000	1–12	Minions have +#% to Chaos Resistance
+1	6–16	Monster Damage Penetrates #% Elemental Resistances
+1	20–40	+#% Monster Elemental Resistances
+1	60–130	Monster have #% increased Elemental Ailment Application
+1		Monsters are Armoured
+1		Monsters are Evasive
+1	15–45	Monsters Break Armour equal to #% of Physical Damage dealt
+1	5–24	Monsters deal #% of Damage as Extra Chaos
+1	5–24	Monsters deal #% of Damage as Extra Cold
+1	5–24	Monsters deal #% of Damage as Extra Fire
+1	5–24	Monsters deal #% of Damage as Extra Lightning
+1000000000	6–12	Monsters deal #% reduced Damage
+2	15–25	Monsters from Verisium Remnants drop #% increased Verisium
+1	12–25	Monsters gain #% of maximum Life as Extra maximum Energy Shield
+1000000000	5–15	Monsters have #% chance to drop double Sacred Water
+1	5–25	Monsters have #% chance to inflict Bleeding on Hit
+1	13–40	Monsters have #% chance to Poison on Hit
+1	10–50	Monsters have #% increased Accuracy Rating
+1	30–79	Monsters have #% increased Ailment Threshold
+1	10–15	Monsters have #% increased Attack, Cast and Movement Speed
+1	80–300	Monsters have #% increased Critical Hit Chance
+2	10–15	Monsters have #% increased Effectiveness
+1	50–110	Monsters have #% increased Stun Buildup
+1	30–79	Monsters have #% increased Stun Threshold
+1000000000	4–7	Monsters have #% reduced Attack, Cast and Movement Speed
+1	11–30	Monsters have +#% Critical Damage Bonus
+2	18–30	Monsters Sacrificed at Ritual Altars in Map grant #% increased Tribute
+1000000000	11–30	Monsters take #% increased Damage
+1	15–30	Monsters take #% reduced Extra Damage from Critical Hits
+1	10–30	#% more Monster Life
+400000000	51–100	#% more Recovery if used while on Low Life
+800000000	51–100	#% more Recovery if used while on Low Mana
+60002000	9–99	#% more Spell Damage
+fe0	14–50	+#% of Armour also applies to Elemental Damage
+100000000	1–6	#% of Damage is taken from Mana before Life
+100000004	1–24	#% of Damage taken Recouped as Life
+4	10–24	#% of Damage taken Recouped as Mana
+c00000000	20–30	#% of Recovery applied Instantly
+100000000	2–6	#% of Skill Mana Costs Converted to Life Costs
+100000000	8–24	Offering Skills have #% increased Duration
+100000000	2–24	Offerings have #% increased Maximum Life
+1		Players are periodically Cursed with Elemental Weakness
+1		Players are periodically Cursed with Enfeeble
+1		Players are periodically Cursed with Temporal Chains
+1	20–35	Players gain #% reduced Flask Charges
+1	15–30	Players have #% less Cooldown Recovery Rate
+1	20–40	Players have #% less Recovery Rate of Life and Energy Shield
+100000000	5–15	Projectiles have #% chance for an additional Projectile when Forking
+100000000	1–5	Projectiles have #% chance to Chain an additional time from terrain
+1000000000	5–10	Rare Monsters deal #% reduced Damage
+1000000000	11–30	Rare Monsters take #% increased Damage
+200000000	8–350	Recover # Life when Used
+200000000	16–300	Recover # Mana when Used
+100000000	1–2	Recover #% of maximum Life on Kill
+100000000	1–2	Recover #% of maximum Mana on Kill
+c00000000	50	#% reduced Amount Recovered
+ffffbfe0	15–35	#% reduced Attribute Requirements
+e00000000	15–32	#% reduced Charges per use
+10	8–25	#% reduced Charm Charges used
+100	36–60	#% reduced Chill Duration on you
+20	36–60	#% reduced Duration of Bleeding on You
+100000000	25	#% reduced Effect of Small Passive Skills in Radius
+10	8–25	#% reduced Flask Charges used
+100	36–60	#% reduced Freeze Duration on you
+20	36–60	#% reduced Ignite Duration on you
+1000000000	6–10	#% reduced Merchant Prices
+38000	10–20	#% reduced Movement Speed Penalty from using Skills while moving
+20	36–60	#% reduced Poison Duration on you
+100	36–60	#% reduced Shock duration on you
+1100000000	2–20	#% reduced Slowing Potency of Debuffs on You
+400000000	15	Removes #% of Life Recovered from Mana when used
+800000000	15	Removes #% of Mana Recovered from Life when used
+2	20–30	Rerolling Favours at Ritual Altars in Map costs #% reduced Tribute
+1000000000	40–150	Restore # Honour on killing a Boss
+1000000000	25–75	Restore # Honour on picking up a Key
+1000000000	10–30	Restore # Honour on room completion
+1000000000	25–75	Restore # Honour on venerating a Maraketh Shrine
+2	35–70	Revived Monsters from Ritual Altars in Map have #% increased chance to be Magic
+2	25–40	Revived Monsters from Ritual Altars in Map have #% increased chance to be Rare
+2	1–3	Ritual Altars in Map allow rerolling Favours # additional times
+2	35–70	Ritual Favours in Map have #% increased chance to be Omens
+100000000	3–6	Sand Disks have #% increased Area of Effect
+100000000	2–15	Shades have #% increased maximum Life
+c000000	40–60	Skills which create Fissures have a #% chance to create an additional Fissure
+2	3–5	Slaying Rare Monsters in Map pauses the Delirium Mirror Timer for # seconds
+c000000	11–30	#% Surpassing chance for Slam Skills you use yourself to cause an Aftershock
+100000000	3–10	#% Surpassing Chance to create an additional Fissure
+100000000	3–10	#% Surpassing chance to extract an additional Impale
+100004000	6–26	+#% Surpassing chance to Pierce a target
+2	1–2	The first # unearthed Runic Monsters will be Rare Monsters in Map
+1000000000		The Merchant has an additional Choice
+1e30		# to # Physical Thorns damage
+1fffc0cc	10–650	+# to Accuracy Rating
+c	2–24	+# to all Attributes
+80c	3–18	+#% to all Elemental Resistances
+1e00	1–2	+#% to all Maximum Elemental Resistances
+ff0	3–351	+# to Armour
+3ffc	4–27	+#% to Chaos Resistance
+3ffc	6–45	+#% to Cold Resistance
+1fff8000	10–25	+#% to Critical Damage Bonus
+dfd5ec	5–36	+# to Dexterity
+15e8	2–300	+# to Evasion Rating
+3ffc	6–45	+#% to Fire Resistance
+1000000000	8–40	+#% to Honour Resistance
+f02c29ec	5–36	+# to Intelligence
+60000000	1–5	+# to Level of all Chaos Spell Skills
+60000000	1–5	+# to Level of all Cold Spell Skills
+60000000	1–5	+# to Level of all Fire Spell Skills
+60000000	1–5	+# to Level of all Lightning Spell Skills
+1ffe0084	1–5	+# to Level of all Melee Skills
+80000044	1–4	+# to Level of all Minion Skills
+60000000	1–5	+# to Level of all Physical Spell Skills
+3c004	1–5	+# to Level of all Projectile Skills
+60002004	1–4	+# to Level of all Spell Skills
+4	1–3	+# to Level of all Trap Skills
+3ffc	6–45	+#% to Lightning Resistance
+1e00	1–3	+#% to Maximum Chaos Resistance
+100001e00	1–3	+#% to Maximum Cold Resistance
+80000	3–10	+# to Maximum Darkness
+29e4	2–96	+# to maximum Energy Shield
+100001e00	1–3	+#% to Maximum Fire Resistance
+1000000000	2–5	+#% to Maximum Honour Resistance
+1ffc	7–250	+# to maximum Life
+100001e00	1–3	+#% to Maximum Lightning Resistance
+e00021dc	6–328	+# to maximum Mana
+60000000	1–2	+# to maximum number of Elemental Infusions
+11cc00000	1–18	+# to Maximum Rage
+80000	1	+# to Shade Limit
+24	30–61	+# to Spirit
+9fe30ffc	5–36	+# to Strength
+1f30	6–352	+# to Stun Threshold
+1000000000	5–10	Traps deal #% reduced Damage
+100000000	2–16	Triggered Spells deal #% increased Spell Damage
+2	1	Unique Monsters have # additional Rare Modifier
+2	20–50	Unstable Breaches in Map have #% increased chance to contain Vruun, Marshal of Xesht
+2	1–2	Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised
+100000000		Upgrades Radius to Large
+100000000		Upgrades Radius to Medium
+2	25–35	Verisium Remnants have +#% chance to add an additional Runic Modifier in Map
+1c000000		Warcries Empower an additional Attack
+1000000000	7–16	When you gain a Key #% chance to gain another
+2	10–30	Wombgifts have #% chance to drop one Level higher in Map
+100000000	1–2	You can apply +# Maximum Impales on targets

@@ -1,0 +1,548 @@
+Abyss_Boss1	Lightless Void	10	79	0
+Abyss_Boss2	Dark Domain	10	79	0
+Abyss_Depths1	Abyssal Depths	2	22	0
+Abyss_Depths2	Abyssal Depths	2	22	0
+Abyss_Depths3	Abyssal Depths	2	22	0
+Abyss_Hub	The Well of Souls	2	22	0
+Abyss_Intro	Lightless Passage	2	22	0
+Abyss_Pinnacle	The Well of Souls	10	79	0
+BlackTest	All Black	1	1	0
+BreachDomain_01	Twisted Domain	10	79	0
+CharacterSelect	Character Select	1	1	0
+ChayulaLeague	Monastery of the Keepers	10	65	0
+ChayulaLeague_Tower	Hive Fortress	10	65	0
+ChayulaLeague_TowerBoss	Hive Colony	10	65	0
+Conquerors_Caravan	Bandit Caravan	2	20	0
+Conquerors_Caravan_Endgame	Outlaw Convoy	10	65	0
+Conquerors_Carver	Azak Village	3	38	0
+Conquerors_Carver_Endgame	Merciless Tribe	10	65	0
+Conquerors_Castle_Ezomyte	Rathmire Castle	10	80	0
+Conquerors_Castle_EzomytePvP	Ezomyte Castle	10	80	0
+Conquerors_Castle_Karui	Morukoa Castle	10	80	0
+Conquerors_Castle_KaruiPvP	Karui Castle	10	80	0
+Conquerors_Castle_Maraketh	Lazarin Castle	10	80	0
+Conquerors_Castle_MarakethPvP	Maraketh Castle	10	80	0
+Conquerors_Castle_Unclaimed	The Last Bastion	10	80	0
+Conquerors_Castle_Vampire	Frozen Lake	10	80	0
+Conquerors_Castle_Vampire_Arena	The Sanguar Sanctuary	10	80	0
+Conquerors_Docks	Twilight Watchtower	5	60	0
+Conquerors_Docks_Endgame	Neglected Lighthouse	10	65	0
+Conquerors_Endgame_Recruit	Recruitment Outpost	10	1	0
+Conquerors_EstateSiege	Garrisoned Estate	5	58	0
+Conquerors_EstateSiege_Endgame	Guarded Manse	10	65	0
+Conquerors_FaridunGates	Fortified Gate	2	23	0
+Conquerors_FaridunGates_Endgame	Impenetrable Fortress	10	65	0
+Conquerors_FaridunQimah	Arid Reservoir	2	32	0
+Conquerors_FaridunQimah_Endgame	Dried Cistern	10	65	0
+Conquerors_ForestCamp	Forest Outpost	1	5	0
+Conquerors_ForestCamp_Endgame	Hostage Encampment	10	65	0
+Conquerors_GoblinCamp	Kinfolk Bestiary	4	47	0
+Conquerors_GoblinCamp_Endgame	Raucous Menagerie	10	65	0
+Conquerors_Karui_Defence	Embattled Tribe	4	47	0
+Conquerors_Karui_Defence_Endgame	Coastal Warcamp	10	65	0
+Conquerors_Karui_Offence	Raider Village	4	47	0
+Conquerors_Karui_Offence_Endgame	Frenzied Village	10	65	0
+Conquerors_Lighthouse	Twilight Watchtower	5	57	0
+Conquerors_Lighthouse2	Twilight Watchtower	5	60	0
+Conquerors_Lighthouse_Endgame	Twilight Watchtower	10	65	0
+Conquerors_LostMen_Ritual	Lost Men Ritual Site	4	47	0
+Conquerors_LostMen_Ritual_Endgame	Necromancer's Gathering	10	65	0
+Conquerors_NobleCemetery	Crimson Cemetery	1	8	0
+Conquerors_NobleCemetery_Endgame	Noble Necropolis	10	65	0
+Conquerors_Picts_Ritual	Menacing Ritual Site	3	40	0
+Conquerors_Picts_Ritual_Endgame	Ominous Altar	10	65	0
+Conquerors_Picts_Village	Foreboding Village	3	44	0
+Conquerors_Picts_Village2	Foreboding Village	3	44	0
+Conquerors_Picts_Village_Endgame	Commune of the Lost	10	65	0
+Conquerors_Prison	Ogham Prison	1	15	0
+Conquerors_Prison_Endgame	Fortified Penitentiary	10	65	0
+Conquerors_QuarryCamp	Enslavement Quarry	5	55	0
+Conquerors_QuarryCamp_Endgame	Treacherous Dig Site	10	65	0
+Conquerors_SerpentClan	Serpent Clan Stronghold	2	24	0
+Conquerors_SerpentClan_Endgame	Serpent Territory	10	65	0
+Conquerors_Temples	Heretical Temple	5	60	0
+Conquerors_Temples_Endgame	Gemling Sanctum	10	65	0
+Conquerors_TownMapEzomyte	Ezomyte Town	11	1	0
+Conquerors_TownMapKarui	Karui Town	13	1	0
+Conquerors_TownMapMaraketh	Maraketh Town	12	1	0
+Conquerors_Village_Defence	Threatened Village	1	13	0
+Conquerors_Village_Defence_Endgame	Vulnerable Colony	10	65	0
+Conquerors_Village_Offense	Corrupted Hamlet	1	7	0
+Conquerors_Village_Offense_Endgame	Defiled Village	10	65	0
+Conquerors_Village_Offense_Endgame_Story	Besieged Village	10	65	0
+Conquerors_WaterTemple	Sacred Temple	2	28	0
+Conquerors_WaterTemple_Endgame	Desert Forum	10	65	0
+Conquerors_Ziggurat	Imperilled Encampment	3	35	0
+Conquerors_Ziggurat_Endgame	Barren Marsh	10	65	0
+CurrentTown	Current Town	1	1	0
+Delirium_Act1Town	Simulacrum of Delusion	10	80	0
+Delirium_Act1Town_Quest	Simulacrum of Delusion	10	80	0
+Delirium_Act2Reveal	Garukhan's Tomb	10	65	0
+Delirium_Act3Town	Sunken Pyramid	10	65	0
+Delirium_HungerBoss	Loathsome Mire	10	80	0
+Design	Gone Fishing	3	1	0
+Design_Lite	Design (Lite)	3	80	0
+EndgameDoodad_BeastGroundZero	The Chained Beast	10	65	0
+EndgameDoodad_MeteorCrater	The Fallen Star	10	65	0
+ExpeditionLeagueBoss	Kalguuran Tomb	10	80	0
+ExpeditionLogBook_Atoll	Barren Atoll	10	65	0
+ExpeditionLogBook_Basin	Stagnant Basin	10	65	0
+ExpeditionLogBook_Digsite	Exhumed Ruins	10	65	0
+ExpeditionLogBook_Gully	Sloughed Gully	10	65	0
+ExpeditionLogBook_Heath	Moor of Fallen Skies	10	65	0
+ExpeditionLogBook_Peninsula	Craggy Peninsula	10	65	0
+ExpeditionLogBook_Prairie	Grazed Prairie	10	65	0
+ExpeditionLogBook_Reef	Bleached Shoals	10	65	0
+ExpeditionLogBook_Tropical	Lush Isle	10	65	0
+ExpeditionLogBook_Tundra	Frigid Bluffs	10	65	0
+ExpeditionLogBook_Wastes	Scorched Cay	10	65	0
+ExpeditionSubArea_BlackKnightBoss	Tomb of the Fallen Knight	10	80	0
+ExpeditionSubArea_Catacomb	Derelict Catacombs	10	65	0
+ExpeditionSubArea_Cavern	Smuggler's Den	10	65	0
+ExpeditionSubArea_Fissure	Stale Crevice	10	65	0
+ExpeditionSubArea_Kalguur	Runic Catacombs	10	65	0
+ExpeditionSubArea_Kalguur_Act1	Lost Catacombs	1	12	0
+ExpeditionSubArea_Kalguur_Act2	Skull of the Titan	2	28	0
+ExpeditionSubArea_Kalguur_Act3	Mystic Refuge	3	35	0
+ExpeditionSubArea_Kalguur_Act4	Deserted Post	4	53	0
+ExpeditionSubArea_Laboratory	Decayed Laboratory	10	65	0
+ExpeditionSubArea_Lair	Rancid Nest	10	65	0
+ExpeditionSubArea_MedvedBoss	Sprawling Jungle	10	65	0
+ExpeditionSubArea_OlrothBoss	Obscure Island	10	65	0
+ExpeditionSubArea_Pond	Famed Pond	10	65	0
+ExpeditionSubArea_Precursor	Ancient Cache	10	65	0
+ExpeditionSubArea_Sanctuary	Tranquil Chamber	10	65	0
+ExpeditionSubArea_Siren	Hidden Aquifer	10	65	0
+ExpeditionSubArea_UhtredBoss	Secluded Temple	10	65	0
+ExpeditionSubArea_Vein	Gilded Deposit	10	65	0
+ExpeditionSubArea_Volcano	Sulphur Mines	10	65	0
+ExpeditionSubArea_VoranaBoss	Mournful Cliffside	10	65	0
+G1_1	The Riverbank	1	1	0
+G1_10	Root Hollow	1	15	0
+G1_11	Hunting Grounds	1	10	0
+G1_12	Freythorn	1	11	0
+G1_13_1	Ogham Farmlands	1	12	0
+G1_13_2	Ogham Village	1	13	0
+G1_14	The Manor Ramparts	1	14	0
+G1_15	Ogham Manor	1	15	0
+G1_2	Clearfell	1	2	0
+G1_3	Mud Burrow	1	3	0
+G1_4	The Grelwood	1	4	0
+G1_5	The Red Vale	1	5	0
+G1_6	The Grim Tangle	1	6	0
+G1_7	Cemetery of the Eternals	1	7	0
+G1_8	Mausoleum of the Praetor	1	8	0
+G1_9	Tomb of the Consort	1	8	0
+G1_WorldMap	Act 1	1	1	0
+G1_town	Clearfell Encampment	1	15	1
+G2_1	Vastiri Outskirts	2	16	0
+G2_10_1	Mawdun Quarry	2	17	0
+G2_10_2	Mawdun Mine	2	18	0
+G2_11	The Dreadnought's Wake	2	30	0
+G2_12	Dreadnought	2	31	0
+G2_13	Trial of the Sekhemas	2	22	0
+G2_2	Traitor's Passage	2	19	0
+G2_3	The Halani Gates	2	20	0
+G2_3a	The Halani Gates	2	20	0
+G2_3s	The Halani Gates	2	20	0
+G2_4_1	Keth	2	21	0
+G2_4_2	The Lost City	2	22	0
+G2_4_3	Buried Shrines	2	23	0
+G2_5_1	Mastodon Badlands	2	21	0
+G2_5_2	The Bone Pits	2	22	0
+G2_6	Valley of the Titans	2	21	0
+G2_7	The Titan Grotto	2	22	0
+G2_8	Deshar	2	28	0
+G2_8a	Deshar	2	28	0
+G2_9_1	Path of Mourning	2	29	0
+G2_9_2	The Spires of Deshar	2	30	0
+G2_WorldMap	Act 2	2	1	0
+G2_town	The Ardura Caravan	2	32	1
+G3_1	Sandswept Marsh	3	33	0
+G3_10	The Trial of Chaos	3	38	0
+G3_10_Airlock	The Temple of Chaos	3	38	0
+G3_11	Apex of Filth	3	41	0
+G3_12	Temple of Kopec	3	42	0
+G3_14	Utzaal	3	43	0
+G3_15	Library of Kamasa	3	43	0
+G3_16	Aggorat	3	44	0
+G3_17	The Black Chambers	3	45	0
+G3_2_1	Infested Barrens	3	35	0
+G3_2_2	The Matlan Waterways	3	39	0
+G3_3	Jungle Ruins	3	34	0
+G3_4	The Venom Crypts	3	35	0
+G3_5	Chimeral Wetlands	3	36	0
+G3_6_1	Jiquani's Machinarium	3	37	0
+G3_6_2	Jiquani's Sanctum	3	38	0
+G3_7	The Azak Bog	3	40	0
+G3_8	The Drowned City	3	40	0
+G3_9	The Molten Vault	3	41	0
+G3_WorldMap	Act 3	3	1	0
+G3_town	Ziggurat Encampment	3	44	1
+G4_10	The Excavation	4	52	0
+G4_11_1a	Ngakanu	4	53	0
+G4_11_1b	Ngakanu	4	53	0
+G4_11_2	Heart of the Tribe	4	53	0
+G4_13	Plunder's Point	4	53	0
+G4_14	Brinerot Cove	4	53	0
+G4_1_1	Isle of Kin	4	46	0
+G4_1_2	Volcanic Warrens	4	47	0
+G4_2_1	Kedge Bay	4	46	0
+G4_2_2	Journey's End	4	47	0
+G4_3_1	Whakapanu Island	4	46	0
+G4_3_2	Singing Caverns	4	47	0
+G4_4_1	Eye of Hinekora	4	46	0
+G4_4_2	Halls of the Dead	4	47	0
+G4_4_3	Trial of the Ancestors	4	51	0
+G4_5_1	Abandoned Prison	4	46	0
+G4_5_2	Solitary Confinement	4	47	0
+G4_7	Shrike Island	4	46	0
+G4_8a	Arastas	4	52	0
+G4_8b	Arastas	4	52	0
+G4_9_	Isle of Decay	4	53	0
+G4_WorldMap	Act 4	4	1	0
+G4_town	Kingsmarch	4	53	1
+G5_1	Oriath Harbour	5	54	0
+G5_10	Fallen Estates	5	57	0
+G5_11	Estate of the High Templar	5	58	0
+G5_12	The Undercroft	5	58	0
+G5_13	Cradle of the Nine	5	59	0
+G5_14	The Procession Hall	5	59	0
+G5_15	Noble Terraces	5	60	0
+G5_16	Square of the Saviour	5	60	0
+G5_2	Slums of Theopolis	5	54	0
+G5_3_1	The Cisterns	5	55	0
+G5_4	Den of Pleasure	5	59	0
+G5_5	Plaza of Patrons	5	55	0
+G5_6	The Grand Arena	5	56	0
+G5_7	Eternal Pantheon	5	56	0
+G5_8_1	The Hallowed Tombs	5	56	0
+G5_8_2	Blighted Crypt	5	58	0
+G5_9	Gardens of Cecilia	5	57	0
+G5_WorldMap	Act 5	5	1	0
+G5_town	The Hideaway	5	60	1
+G6_1	Corrupted Expanse	6	61	0
+G6_2	Asala's Dream	6	61	0
+G6_3	Doryani's Dream	6	61	0
+G6_4	Tavakai's Dream	6	61	0
+G6_5	Oriana's Dream	6	63	0
+G6_6_1	Domain of the Beast	6	64	0
+G6_6_2	Nexus of Nightmare	6	64	0
+G6_WorldMap	Act 6	6	1	0
+G6_town	All That Remains	6	64	1
+G_Endgame_Town	The Ziggurat Refuge	10	65	1
+G_login	Login Scene	1	1	1
+GallowsLoginFilming	Login Scene	1	1	1
+GuildHideout__	Your Guild Hideout	1	1	0
+HideoutArcaneIsle	Arcane Isle Hideout	1	65	0
+HideoutArenaBlackStar_	Polaric Hideout	1	65	0
+HideoutArenaEaterOfWorlds	Tangled Hideout	1	65	0
+HideoutArenaElder	Void Hideout	1	65	0
+HideoutArenaGraveyardTrio	Entombed Hideout	1	65	0
+HideoutArenaIncursion	Red Queen's Chambers Hideout	1	65	0
+HideoutArenaInfiniteHunger	Seething Hideout	1	65	0
+HideoutArenaKulemak	Black Cathedral Hideout	1	65	0
+HideoutArenaMaven	Crucible Hideout	1	65	0
+HideoutArenaSearingExarch	Searing Hideout	1	65	0
+HideoutAtziriArena	Corrupted Hideout	1	20	0
+HideoutAzuriteCave	Azurite Cavern Hideout	1	65	0
+HideoutBeaconOfSalvation	Beacon of Salvation Hideout	1	65	0
+HideoutBird	Colossal Bird's Nest Hideout	1	65	0
+HideoutBlankAbyss	Infinite Abyss Hideout	1	65	0
+HideoutBlankBlack	Black Void Hideout	1	65	0
+HideoutBlankCity	Urban Sprawl Hideout	1	65	0
+HideoutBlankClouds	Boundless Skies Hideout	1	65	0
+HideoutBlankCrypt	Mausoleum Hideout	1	65	0
+HideoutBlankDesert	Endless Sands Hideout	1	65	0
+HideoutBlankDesert2	Vastiri Plains Hideout	1	65	0
+HideoutBlankDirt	Eternal Wasteland Hideout	1	65	0
+HideoutBlankFire	Wildfire Clearing Hideout	1	65	0
+HideoutBlankGrass	Vast Plains Hideout	1	65	0
+HideoutBlankIce	Frozen Lake Hideout	1	65	0
+HideoutBlankJungle	Jungle Clearing Hideout	1	65	0
+HideoutBlankMountain	Alpine Plateau Hideout	1	65	0
+HideoutBlankSea	All at Sea Hideout	1	65	0
+HideoutBlankSnow	Glacial Expanse Hideout	1	65	0
+HideoutBlankUrban	Civic Square Hideout	1	65	0
+HideoutBlankVolcanicCave	Volcanic Cave Hideout	1	65	0
+HideoutCanal	Canal Hideout	1	65	0
+HideoutCanopy	Canopy Hideout	1	65	0
+HideoutCave	Submerged Hideout	1	20	0
+HideoutChaos	Chaos Hideout	1	65	0
+HideoutChiyouSpring	Chiyou Hideout	1	65	0
+HideoutColossalTitan	Titan Apex Hideout	1	65	0
+HideoutCosmicAtlas	Atlas Hideout	1	65	0
+HideoutDaressoArena	Champion's Hideout	1	20	0
+HideoutDark	Ghost-lit Graveyard Hideout	1	65	0
+HideoutDarkwood	Darkwood Hideout	1	65	0
+HideoutDivine	Apex of Divinity Hideout	1	65	0
+HideoutDominusArena	Indomitable Hideout	1	20	0
+HideoutDoomguard	Doomguard Hideout	1	65	0
+HideoutDreadnought	The Dreadnought Hideout	1	65	0
+HideoutEstate	Estate Hideout	1	65	0
+HideoutExilecon2026	Exilecon 2026 Hideout	1	65	0
+HideoutExilecon23	ExileCon 2023 Hideout	1	65	0
+HideoutFarmlands	Farmlands Hideout	1	65	0
+HideoutFelled	Felled Hideout	1	65	0
+HideoutGardens	Gardens Hideout	1	65	0
+HideoutGrinding	Grinding Hideout	1	65	0
+HideoutHasina	Tavern Hideout	1	65	0
+HideoutHourglass	Hourglass Hideout	1	65	0
+HideoutHumanoidPet	Humanoid Pet Hideout	1	65	0
+HideoutInnocenceArena	Innocent Hideout	1	20	0
+HideoutJungle	Jungle Hideout	1	65	0
+HideoutKaomArena	Furious Hideout	1	20	0
+HideoutKitavaArenaAct10	Ravenous Hideout	1	20	0
+HideoutLight	Timekeeper's Hideout	1	65	0
+HideoutLimestone	Limestone Hideout	1	65	0
+HideoutLunarisSolarisArena	Eclipsed Hideout	1	20	0
+HideoutMaze	Labyrinth Hideout	1	65	0
+HideoutMembrane	Membrane Hideout	1	65	0
+HideoutMonolith	Monolith Hideout	1	65	0
+HideoutOlrothArena	Ancestral Hideout	1	65	0
+HideoutOrianasDream	Oriana's Dream Hideout	1	65	0
+HideoutPietyArena	Morbid Hideout	1	20	0
+HideoutPillarsOfArun	Towering Hideout	1	20	0
+HideoutPrison	Prison Hideout	1	65	0
+HideoutRacetrack	Vastiri Racecourse Hideout	1	65	0
+HideoutRemidusMonastery_	Saints End Monastery Hideout	1	65	0
+HideoutRitualLeague	Ritualist's Hideout	1	65	0
+HideoutRooftop	Rooftop Hideout	1	65	0
+HideoutSacrifice	Sacrificial Apex Hideout	1	65	0
+HideoutShaperArena	Shaped Hideout	1	20	0
+HideoutShip	The Sovereign Hideout	1	65	0
+HideoutShipgraveyard	Shipwreck Hideout	1	20	0
+HideoutShipwreck	Kraken's Cove Hideout	1	65	0
+HideoutShoreline	Shoreline Hideout	1	65	0
+HideoutShrine	Shrine Hideout	1	65	0
+HideoutSnake	Colossal Viper's Den Hideout	1	65	0
+HideoutSpace	Celestial Nebula Hideout	1	65	0
+HideoutSummit	Plateau of the Gods Hideout	1	65	0
+HideoutSunkenPalace	Sunken Palace Hideout	1	65	0
+HideoutSunspire	Sunspire Hideout	1	65	0
+HideoutSynthesisHub	Synthesis Hideout	1	65	0
+HideoutTencentApocalypse	Cataclysmic Hideout	1	65	0
+HideoutThaumaturgy	Thaumaturgical Hideout	1	65	0
+HideoutTranscendent	Transcendent Hideout	1	65	0
+HideoutTwisted	Twisted Hideout	1	65	0
+HideoutVampireManor	Bloodreaver Manor Hideout	1	65	0
+HideoutVerdant	Overgrown Apex Hideout	1	65	0
+HideoutVeritaniaArena	Redeemer's Hideout	1	65	0
+HideoutYaochi	Yaochi Hideout	1	65	0
+IncursionHub	Vaal Ruins	3	2	0
+IncursionHubEndgame	Vaal Ruins	10	65	0
+IncursionTemple	Atziri's Temple	3	46	0
+IncursionTemplePresent	Lost Temple	1	65	0
+MapAcademy	Academy	10	65	0
+MapAlpineRidge	Alpine Ridge	10	65	0
+MapAmphitheatre	Amphitheatre	10	65	0
+MapArchives	Archives	10	65	0
+MapAridPlains	Arid Plains	10	65	0
+MapArroyo	Arroyo	10	65	0
+MapAshlands	Ashlands	10	65	0
+MapAsylum	Asylum	10	65	0
+MapAugury	Augury	10	65	0
+MapAzmerianRanges	Azmerian Ranges	10	65	0
+MapBackwash	Backwash	10	65	0
+MapBastille	Bastille	10	65	0
+MapBazaar	Bazaar	10	65	0
+MapBirdColony	Colony	10	65	0
+MapBloodwood	Bloodwood	10	65	0
+MapBloomingField	Blooming Field	10	65	0
+MapBluff	Bluff	10	65	0
+MapBurialBog	Burial Bog	10	65	0
+MapCabaret	Seepage	10	65	0
+MapCaldera	Caldera	10	65	0
+MapCanyon	Canyon	10	65	0
+MapCatacombs	Catacombs	10	65	0
+MapCavernCity	Sacred Reservoir	10	65	0
+MapCenotes	Cenotes	10	65	0
+MapChannel	Channel	10	65	0
+MapChasm	Chasm	10	65	0
+MapChateau	Chateau	10	65	0
+MapCircuit	Circuit	10	65	0
+MapCliffside	Cliffside	10	65	0
+MapCloister	Hidden Grotto	10	65	0
+MapCreek	Creek	10	65	0
+MapCrimsonShores	Crimson Shores	10	65	0
+MapCrossing	Crossing	10	65	0
+MapCrypt	Crypt	10	65	0
+MapDecay	Decay	10	65	0
+MapDeforestation	Deforestation	10	65	0
+MapDerelictMansion	Derelict Mansion	10	65	0
+MapDeserted	Deserted	10	65	0
+MapDivineHeights	Divine Heights	10	65	0
+MapDocks	Docks	10	65	0
+MapDomes	Domes	10	65	0
+MapDomicile	Bastille	10	65	0
+MapEpitaph	Epitaph	10	65	0
+MapExcavation	Digsite	10	65	0
+MapFetid	Fetid	10	65	0
+MapFlotsam	Flotsam	10	65	0
+MapForge	Forge	10	65	0
+MapFortress	Fortress	10	65	0
+MapFrozenFalls	Frozen Falls	10	65	0
+MapGeode	Geode	10	65	0
+MapGhetto	Blooming Field	10	65	0
+MapGreenhouse	Greenhouse	10	65	0
+MapGrimhaven	Grimhaven	10	65	0
+MapHeadland	Headland	10	65	0
+MapHiddenGrotto	Hidden Grotto	10	65	0
+MapHideoutCanal_Claimable	Canal Hideout	10	65	0
+MapHideoutEstate_Claimable	Estate Hideout	10	65	0
+MapHideoutFarmlands_Claimable	Farmlands Hideout	10	65	0
+MapHideoutFelled_Claimable	Felled Hideout	10	65	0
+MapHideoutGardens_Claimable	Gardens Hideout	10	65	0
+MapHideoutJungle_Claimable	Jungle Hideout	10	65	0
+MapHideoutLimestone_Claimable	Limestone Hideout	10	65	0
+MapHideoutPrison_Claimable	Prison Hideout	10	65	0
+MapHideoutRooftop_Claimable	Rooftop Hideout	10	65	0
+MapHideoutShoreline_Claimable	Shoreline Hideout	4	46	0
+MapHideoutShrine_Claimable	Shrine Hideout	10	65	0
+MapHive	Hive	10	65	0
+MapIceCave	Ice Cave	10	65	0
+MapInferno	Inferno	10	65	0
+MapKarst	Karst	10	65	0
+MapKingdomsEdge	Kingdom's Edge	10	65	0
+MapLeaguePortal	The Realmgate	10	65	0
+MapLoftySummit	Lofty Summit	10	65	0
+MapLostTowers	Lost Towers	10	65	0
+MapMarooned	Marooned	10	65	0
+MapMarrow	Marrow	10	65	0
+MapMausoleum	Steaming Springs	10	65	0
+MapMesa	Mesa	10	65	0
+MapMezzanine	Decay	10	65	0
+MapMineshaft	Mineshaft	10	65	0
+MapMire	Mire	10	65	0
+MapMonument	The Monument	10	65	0
+MapMortuary	Mortuary	10	65	0
+MapMothersoul_Female	The Matriarch Halls	10	65	0
+MapMothersoul_Female_Quest	The Matriarch Halls	10	65	0
+MapMothersoul_Male	The Patriarch Halls	10	65	0
+MapMothersoul_Male_Quest	The Patriarch Halls	10	65	0
+MapNecropolis	Necropolis	10	65	0
+MapOasis	Oasis	10	65	0
+MapOrbalasCrossing	Orbala's Crossing	10	65	0
+MapOrnateChambers	Ornate Chambers	10	65	0
+MapOutlands	Outlands	10	65	0
+MapOvergrown	Overgrown	10	65	0
+MapOverlook	Overlook	10	65	0
+MapPenitentiary	Penitentiary	10	65	0
+MapPit	Pit	10	65	0
+MapPlantation	Plantation	10	65	0
+MapPlaza	Decay	10	65	0
+MapPort	Port	10	65	0
+MapPrecipice	Precipice	10	65	0
+MapPrecursorTower	Precursor Tower	10	65	0
+MapPrecursorTowerDesert	Precursor Tower	10	65	0
+MapPrecursorTowerForest	Precursor Tower	10	65	0
+MapPrecursorTowerGrass	Precursor Tower	10	65	0
+MapPrecursorTowerMountain	Precursor Tower	10	65	0
+MapPrecursorTowerSwamp	Precursor Tower	10	65	0
+MapRavine	Ravine	10	65	0
+MapRazedFields	Razed Fields	10	65	0
+MapReservoir	Reservoir	10	65	0
+MapRiverhold	Riverhold	10	65	0
+MapRiverside	Riverside	10	65	0
+MapRockpools	Rockpools	10	65	0
+MapRugosa	Rugosa	10	65	0
+MapRupture	Rupture	10	65	0
+MapRustbowl	Rustbowl	10	65	0
+MapSanctuary	Sanctuary	10	65	0
+MapSandspit	Sandspit	10	65	0
+MapSavanna	Savannah	10	65	0
+MapSeepage	Seepage	10	65	0
+MapSeptic	Epitaph	10	65	0
+MapSevenWaters	Confluence	10	65	0
+MapSinkhole	Sinkhole	10	65	0
+MapSinterRift	Sinter Rift	10	65	0
+MapSlash	Slash	10	65	0
+MapSlick	Slick	10	65	0
+MapSnowfall	Snowfall	10	65	0
+MapSpiderWoods	Spider Woods	10	65	0
+MapSpring_	Spring	10	65	0
+MapSteamingSprings	Steaming Springs	10	65	0
+MapSteppe	Steppe	10	65	0
+MapStronghold	Stronghold	10	65	0
+MapSuburb	Suburb	10	65	0
+MapSulphuricCaverns	Sulphuric Caverns	10	65	0
+MapSump	Sump	10	65	0
+MapSunTemple	Sun Temple	10	65	0
+MapSwampTower	Sinking Spire	10	65	0
+MapSwarm	Swarm	10	65	0
+MapTerrace	Terrace	10	65	0
+MapTrail	Trail	10	65	0
+MapTrenches	Trenches	10	65	0
+MapUberBoss_CopperCitadel	The Copper Citadel	10	80	0
+MapUberBoss_CopperCitadel_Quest	The Copper Citadel	10	75	0
+MapUberBoss_Delirium	The Withered Willow	10	79	0
+MapUberBoss_Divinity	The Origin Tower	10	79	0
+MapUberBoss_FallenStar	Ruins of Kingsmarch	10	79	0
+MapUberBoss_IronCitadel	The Iron Citadel	10	80	0
+MapUberBoss_IronCitadel_Quest	Western Enigma Chamber	10	75	0
+MapUberBoss_JadeCitadel	The Jade Isles	10	65	0
+MapUberBoss_Monolith	The Burning Monolith	10	74	0
+MapUberBoss_Ritual	Caer Tarth	10	79	0
+MapUberBoss_StoneCitadel	The Stone Citadel	10	80	0
+MapUberBoss_StoneCitadel_Quest	Eastern Enigma Chamber	10	80	0
+MapUniqueCastaway	Castaway	10	65	0
+MapUniqueFreight_	Freight	10	65	0
+MapUniqueInitialTower	Precursor Tower	10	65	0
+MapUniqueLake	The Fractured Lake	10	65	0
+MapUniqueMegalith	The Ezomyte Megaliths	10	65	0
+MapUniqueMerchant01_Chimeral	Merchant's Campsite	10	65	0
+MapUniqueMerchant01_Oasis	Jado's Campsite	10	65	0
+MapUniqueMerchant01_Sandswept	Merchant's Campsite	10	65	0
+MapUniqueMerchant02_Crimson	Merchant's Campsite	10	65	0
+MapUniqueMerchant02_Farmland	Merchant's Campsite	10	65	0
+MapUniqueMerchant03_Beach	Moment of Zen	10	65	0
+MapUniqueMerchant03_Raft	Moment of Zen	10	65	0
+MapUniqueMerchant03_Tropical	Moment of Zen	10	65	0
+MapUniqueMerchant04_PirateShip	The Voyage	10	65	0
+MapUniqueMerchant05	Guidance on the Peaks	10	65	0
+MapUniqueMerchant06	Hushed Sanctuary	10	65	0
+MapUniqueReactor_01	Western Gateway	10	65	0
+MapUniqueReactor_02	Ancient Gateway	10	65	0
+MapUniqueReactor_03	Eastern Gateway	10	65	0
+MapUniqueReactor_04	Site of the Chosen	10	65	0
+MapUniqueSelenite	The Silent Cave	10	65	0
+MapUniqueUntaintedParadise	Untainted Paradise	10	65	0
+MapUniqueVault	Vaults of Kamasa	10	65	0
+MapUniqueWildwood	The Viridian Wildwood	10	65	0
+MapUrbanPark	Urban Park	10	65	0
+MapVaalCity	Vaal City	10	65	0
+MapVaalFactory	The Assembly	10	65	0
+MapVaalFoundry	Molten Vault	10	65	0
+MapVaalVault	Sealed Vault	10	65	0
+MapVaalVillage	Vaal Village	10	65	0
+MapVoidReliquary	The Reliquary Vault	10	65	0
+MapWaywardIsle	Wayward Isle	10	65	0
+MapWetlands	Wetlands	10	65	0
+MapWharf	Port	10	65	0
+MapWillow	Willow	10	65	0
+MapWoodland	Woodland	10	65	0
+Map_HildaCampsite	Hilda's Campsite	10	65	0
+PersonalHideout	Your Hideout	1	1	0
+PlayerAtlasHideout	Player Hideout	10	65	0
+PlayerAtlasHideoutInert	Player Hideout	10	65	0
+PrecursorVault	Precursor Vault	10	65	0
+Programming	Programming World	3	80	0
+Programming_Lite	Programming World (Lite)	3	80	0
+RitualLeagueBoss	Crux of Nothingness	10	80	0
+Sanctum_1	Trial of the Sekhemas	2	22	0
+Sanctum_1_Foyer_1	Trial of the Sekhemas	2	22	0
+Sanctum_1_Foyer_2	Trial of the Sekhemas	2	22	0
+Sanctum_1_Foyer_3	Trial of the Sekhemas	2	22	0
+Sanctum_2	Trial of the Sekhemas	2	22	0
+Sanctum_2_Foyer_1	Trial of the Sekhemas	2	22	0
+Sanctum_2_Foyer_2	Trial of the Sekhemas	2	22	0
+Sanctum_2_Foyer_3	Trial of the Sekhemas	2	22	0
+Sanctum_3	Trial of the Sekhemas	2	22	0
+Sanctum_3_Foyer_1	Trial of the Sekhemas	2	22	0
+Sanctum_3_Foyer_2	Trial of the Sekhemas	2	22	0
+Sanctum_3_Foyer_3	Trial of the Sekhemas	2	22	0
+Sanctum_4	Trial of the Sekhemas	2	22	0
+Sanctum_4_Foyer_1	Trial of the Sekhemas	2	22	0
+Sanctum_4_Foyer_2	Trial of the Sekhemas	2	22	0
+Sanctum_4_Foyer_3	Trial of the Sekhemas	2	22	0
+TN_WorldMap	Atlas	10	1	0
