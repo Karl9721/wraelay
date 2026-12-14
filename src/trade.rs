@@ -284,11 +284,10 @@ fn note(m: &Mod) -> String {
             Origin::Skill => "",
         },
     };
-    match m.tier {
-        Some(t) if side.is_empty() => format!("T{t}"),
-        Some(t) => format!("T{t} {side}"),
-        None => side.to_string(),
-    }
+    let tier = m.tier.map(|t| format!("T{t}")).unwrap_or_default();
+    let place = [tier.as_str(), side].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let roll = m.roll().map(|r| format!("{:.0}% of its range", r * 100.0));
+    [place, roll.unwrap_or_default()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
 /// Further conditions that are not modifiers.
@@ -547,6 +546,12 @@ mod tests {
         assert_eq!(q["query"]["stats"][0]["filters"][1], json!({"id":"explicit.stat_1","value":{"min":81.0}}));
         let all = query(&it, &l, &Options { needed: 4, base: Some("Gold Ring".into()), level: None, in_person: true });
         assert_eq!((&all["query"]["stats"][0]["type"], &all["query"]["type"], &all["query"]["status"]["option"]), (&json!("and"), &json!("Gold Ring"), &json!("available")));
+    }
+
+    #[test]
+    fn notes() {
+        let it = item("Rings", "{ Prefix Modifier \"Virile\" (Tier: 3) — Life }\n+54(40-60) to maximum Life\n{ Suffix Modifier \"of X\" (Tier: 1) }\nSomething without numbers of Life");
+        assert_eq!(it.mods.iter().map(note).collect::<Vec<_>>(), ["T3 prefix, 70% of its range", "T1 suffix"]);
     }
 
     #[test]

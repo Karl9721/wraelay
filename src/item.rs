@@ -56,6 +56,8 @@ pub struct Item {
     /// `Corrupted`, `Mirrored` and similar.
     pub marks: Vec<String>,
     pub unidentified: bool,
+    /// Number of prefixes and suffixes, only known from an advanced copy.
+    pub affixes: Option<(usize, usize)>,
 }
 
 const MARKS: &[&str] = &["Corrupted", "Twice Corrupted", "Mirrored", "Split", "Sanctified", "Unmodifiable", "Hinekora's Lock"];
@@ -74,6 +76,10 @@ pub fn parse(text: &str) -> Option<Item> {
     let text = text.replace("\r\n", "\n");
     let mut sections = text.split("--------").map(|s| s.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>());
     let mut it = Item::default();
+    // One modifier can have several lines, but always one line like this above them.
+    let heads = || text.lines().map(str::trim).filter(|l| l.starts_with('{'));
+    let of = |side: &str| heads().filter(|l| l.split('"').next().unwrap_or_default().contains(side)).count();
+    it.affixes = heads().next().map(|_| (of("Prefix Modifier"), of("Suffix Modifier")));
     let mut names = Vec::new();
     for l in sections.next()? {
         if let Some(v) = l.strip_prefix("Item Class: ") {
@@ -253,6 +259,22 @@ impl Mod {
         strip_ranges(&self.text)
     }
 
+    /// How high the numbers are between the lowest and the highest that this tier can have, from
+    /// 0 to 1. Only an advanced copy says it: `178(170-179)%`.
+    pub fn roll(&self) -> Option<f64> {
+        let parts: Vec<f64> = self
+            .text
+            .match_indices('(')
+            .filter_map(|(i, _)| {
+                let (a, b) = range(self.text[i + 1..].split(')').next()?)?;
+                let own = self.text[..i].rsplit(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | '-')).next()?.parse::<f64>().ok()?;
+                // Catalysts can lift a number above its range.
+                (a != b).then(|| ((own - a.min(b)) / (a - b).abs()).clamp(0.0, 1.0))
+            })
+            .collect();
+        (!parts.is_empty()).then(|| parts.iter().sum::<f64>() / parts.len() as f64)
+    }
+
     pub fn value(&self) -> Option<f64> {
         let n = numbers(&self.text);
         // `Adds 10 to 20 Damage` is searched by its average.
@@ -262,6 +284,12 @@ impl Mod {
             [a, ..] => Some(*a),
         }
     }
+}
+
+/// `170-179`, `-20--10` or `1.5–2`.
+fn range(text: &str) -> Option<(f64, f64)> {
+    let (at, dash) = text.char_indices().skip(1).find(|(_, c)| matches!(c, '-' | '–'))?;
+    Some((text[..at].parse().ok()?, text[at + dash.len_utf8()..].parse().ok()?))
 }
 
 /// Removes `(170-179)` after a number.
@@ -305,6 +333,23 @@ impl Item {
 
     pub fn prop(&self, name: &str) -> Option<&str> {
         self.props.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    }
+
+    /// How many prefixes and suffixes still fit on it. `None` if that is not known, or if nothing
+    /// can be added any more.
+    pub fn free(&self) -> Option<(usize, usize)> {
+        let (p, s) = self.affixes?;
+        let most = match (self.rarity.as_str(), self.class.as_str()) {
+            (_, "Waystones" | "Tablet" | "Tablets") => return None,
+            ("Magic", _) => 1,
+            ("Rare", "Jewels") => 2,
+            ("Rare", _) => 3,
+            _ => return None,
+        };
+        let closed = self.unidentified || self.marks.iter().any(|m| !matches!(m.as_str(), "Split" | "Hinekora's Lock"));
+        // `+1 Prefix Modifier allowed` changes the limits.
+        let other = p > most || s > most || self.mods.iter().any(|m| m.text.contains("Modifier allowed") || m.text.contains("Modifiers allowed"));
+        (!closed && !other).then(|| (most - p, most - s))
     }
 
     /// Damage per second as (physical, elemental, chaos), from the lines the game prints.
@@ -365,6 +410,30 @@ mod tests {
         assert_eq!((i.mods[1].key(), i.mods[1].value()), ("# to maximum Life".into(), Some(54.0)));
         assert_eq!((i.mods[2].side.as_str(), i.mods[2].name.as_str(), i.mods[2].tier), ("Prefix", "Tyrannical", Some(1)));
         assert_eq!(i.mods[2].short(), "178% increased Physical Damage");
+    }
+
+    #[test]
+    fn rolls() {
+        let roll = |text: &str| Mod { text: text.into(), origin: Origin::Explicit, side: String::new(), name: String::new(), tier: None }.roll().map(|r| (r * 100.0).round());
+        assert_eq!(roll("178(170-179)% increased Physical Damage"), Some(89.0));
+        assert_eq!(roll("Adds 10(8-12) to 25(18-25) Fire Damage"), Some(75.0));
+        assert_eq!(roll("-12(-20--10)% to Fire Resistance"), Some(80.0));
+        assert_eq!(roll("9(12-8)% reduced Attribute Requirements"), Some(25.0));
+        assert_eq!(roll("Regenerate 1.75(1.5–2) Life per second"), Some(50.0));
+        assert_eq!((roll("+45(30-40) to Spirit"), roll("+20(20-30)% to Cold Resistance")), (Some(100.0), Some(0.0)));
+        assert_eq!([roll("+2(2-2) to Level"), roll("+54 to maximum Life"), roll("Something (like this)"), roll("(1-2)")], [None; 4]);
+    }
+
+    #[test]
+    fn free_places() {
+        let ring = |rarity: &str, class: &str, mods: &str, end: &str| parse(&format!("Item Class: {class}\nRarity: {rarity}\nDoom Loop\nGold Ring\n--------\nItem Level: 80\n--------\n{{ Implicit Modifier }}\n8(6-15)% increased Rarity of Items found (implicit)\n--------\n{mods}\n{end}")).unwrap().free();
+        let hybrid = "{ Prefix Modifier \"Squire's\" (Tier: 8) — Damage }\n20(15-24)% increased Physical Damage\n+20(16-20) to Accuracy Rating\n{ Fractured Suffix Modifier \"of Prefix Modifier\" (Tier: 2) }\n+30(26-30)% to Fire Resistance";
+        assert_eq!(ring("Rare", "Rings", hybrid, ""), Some((2, 2)));
+        assert_eq!(ring("Rare", "Jewels", hybrid, ""), Some((1, 1)));
+        assert_eq!(ring("Magic", "Rings", hybrid, ""), Some((0, 0)));
+        assert_eq!(ring("Rare", "Rings", hybrid, "--------\nSplit"), Some((2, 2)));
+        assert_eq!([ring("Rare", "Rings", hybrid, "--------\nCorrupted"), ring("Unique", "Rings", hybrid, ""), ring("Rare", "Waystones", hybrid, "")], [None; 3]);
+        assert_eq!(parse(BOW).unwrap().free(), None);
     }
 
     #[test]

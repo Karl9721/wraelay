@@ -311,6 +311,17 @@ fn short(currency: &str) -> &str {
     }
 }
 
+/// What could still be added to the item.
+fn room(it: &Item) -> Option<String> {
+    let (p, s) = it.free()?;
+    let part = |n: usize, what| (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "es" }));
+    Some(match (part(p, "prefix"), part(s, "suffix")) {
+        (None, None) => "No prefix or suffix free".into(),
+        (Some(a), Some(b)) => format!("{a} and {b} free"),
+        (a, b) => format!("{} free", a.or(b)?),
+    })
+}
+
 fn card(ui: &mut Ui, it: &Item) {
     let color = reader::color(it.kind());
     let w = ui.available_width();
@@ -336,6 +347,9 @@ fn card(ui: &mut Ui, it: &Item) {
                 }
                 if !it.requires.is_empty() {
                     ui.label(theme::small(format!("Requires {}", it.requires)));
+                }
+                if let Some(text) = room(it) {
+                    ui.label(theme::small(text));
                 }
                 if !it.marks.is_empty() || it.unidentified {
                     let m = it.marks.iter().map(String::as_str).chain(it.unidentified.then_some("Unidentified")).collect::<Vec<_>>().join(", ");
