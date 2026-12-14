@@ -386,7 +386,7 @@ impl ItemTool {
         {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(format!("About {}", all.show(d))).font(theme::medium(17.0)).color(BONE));
-                ui.label(theme::small(format!("in the middle of the {n} cheapest sellers")));
+                ui.label(theme::small(format!("middle of the {n} cheapest")));
             });
         }
         let now = sys::unix_now();

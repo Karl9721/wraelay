@@ -301,7 +301,7 @@ not meant seriously. Everybody counts once there, and equal offers of one seller
 items that you checked before: click one to see it again with its prices, without a new search.
 
 With Ctrl+Alt+C you also see how good the item is: the tier of each modifier, how high it rolled between the
-lowest and the highest of that tier, and how many prefixes and suffixes are still free.
+lowest (0%) and the highest (100%) of that tier, and how many prefixes and suffixes are still free.
 
 The trade site allows only a few searches per minute. If you ask too fast, the overlay says how long to
 wait and does not ask before that.

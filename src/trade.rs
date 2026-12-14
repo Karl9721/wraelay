@@ -286,7 +286,7 @@ fn note(m: &Mod) -> String {
     };
     let tier = m.tier.map(|t| format!("T{t}")).unwrap_or_default();
     let place = [tier.as_str(), side].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let roll = m.roll().map(|r| format!("{:.0}% of its range", r * 100.0));
+    let roll = m.roll().map(|r| format!("roll {:.0}%", r * 100.0));
     [place, roll.unwrap_or_default()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
@@ -551,7 +551,7 @@ mod tests {
     #[test]
     fn notes() {
         let it = item("Rings", "{ Prefix Modifier \"Virile\" (Tier: 3) — Life }\n+54(40-60) to maximum Life\n{ Suffix Modifier \"of X\" (Tier: 1) }\nSomething without numbers of Life");
-        assert_eq!(it.mods.iter().map(note).collect::<Vec<_>>(), ["T3 prefix, 70% of its range", "T1 suffix"]);
+        assert_eq!(it.mods.iter().map(note).collect::<Vec<_>>(), ["T3 prefix, roll 70%", "T1 suffix"]);
     }
 
     #[test]
