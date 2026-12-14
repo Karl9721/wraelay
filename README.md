@@ -11,7 +11,7 @@ What is in it:
 | Tool | What it does |
 | --- | --- |
 | Search | Finds any item, gem, modifier, passive or keyword on [poe2db](https://poe2db.tw/us/) and shows the page inside the overlay, with the price |
-| Build | Imports a build from a Path of Building code or link, plans the passive tree, shows gear, gems and stats, and opens the full Path of Building |
+| Build | Imports a build from Mobalytics, Maxroll, Path of Building and other websites, plans the passive tree, shows gear, gems and stats, and opens the full Path of Building |
 | Item check | Reads an item that you copied in the game and finds what similar ones cost on the official trade site |
 | Exchange | Prices of currency and unique items from [poe.ninja](https://poe.ninja/poe2), and a calculator |
 | Campaign | Shows which boss or area comes next in the story, and a checklist of all permanent bonuses. It follows your character through the areas |
@@ -60,12 +60,12 @@ is short.
 
 ## Installation
 
-1. Download `wraelay-1.1.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
+1. Download `wraelay-1.2.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
    it, anywhere:
 
    ```sh
-   tar -xf wraelay-1.1.0-linux-x86_64.tar.xz
-   cd wraelay-1.1.0-linux-x86_64
+   tar -xf wraelay-1.2.0-linux-x86_64.tar.xz
+   cd wraelay-1.2.0-linux-x86_64
    ```
 
 2. Run the installer inside your desktop session, as your normal user and without `sudo`:
@@ -188,7 +188,7 @@ Steps, each with its check:
 
    | Command | Expected |
    | --- | --- |
-   | `~/.local/bin/wraelay version` | `wraelay 1.1.0`, or newer |
+   | `~/.local/bin/wraelay version` | `wraelay 1.2.0`, or newer |
    | `niri validate`, only on niri | `config is valid` |
    | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass`. On other desktops than niri and GNOME `Key` stays `warn` |
    | `~/.local/bin/wraelay show; sleep 1; ~/.local/bin/wraelay status` | `running (process …, … MB), open` |
@@ -255,8 +255,18 @@ Add a build with one of these:
 
 * a code from Path of Building, copied with Ctrl+C before you open the overlay, or pasted into the
   field,
-* a link from pobb.in, pob.codes, poe.ninja, poe2db, Maxroll, Pastebin or Rentry,
+* a link, copied from the address bar: a build guide or planner of Maxroll, a build on Mobalytics, or a
+  link from pobb.in, pob.codes, poe.ninja, poe2db, solvedexile, Pastebin or Rentry. Other pages work when
+  they have a code or a link to one of these; type or paste those into the field,
+* a build file for the Build Planner of the game (`.build`, also several in a `.zip`). A file that you
+  just downloaded shows up as a button, and "Build files" lists those from your downloads and the game,
 * "New passive tree", to start from nothing.
+
+A guide with several stages, such as "Act 1", "Act 2" and "Endgame", keeps them: choose one above the
+tree, the gear or the skills, and the other two follow.
+
+Some websites, at times also Mobalytics, only let browsers read their pages. Then the overlay says so and
+offers to open the page: press "Download Build File" there. For a character on poe.ninja, copy its code on the page.
 
 The tree: drag to move, turn the wheel to zoom, click a passive to take it with the shortest way to
 it, click a taken one to give it back with everything that hangs on it. Click an attribute passive with
@@ -270,8 +280,9 @@ you start another character, because the log does not say which character took a
 you took before the log began are not known. The overlay only shows this; it takes nothing for you.
 
 "Copy code" gives a code that Path of Building and the sites above can read. "Path of Building" opens
-the complete program with the calculation of damage and defence. It downloads its own data when it
-starts for the first time, so give it a minute.
+the complete program with the calculation of damage and defence. The first time, Wraelay downloads its files,
+about 400 MB. It shows how much is done, and it goes on while the overlay is closed. When the
+connection breaks off, or the computer was restarted, it starts again by itself.
 
 ### Item check
 
@@ -303,8 +314,9 @@ Until then, or when a guess is wrong, click the step to tick it or to take the t
 happen when you visit a friend who is further in the story, or change between two characters. A new
 character is noticed at level 2.
 
-Below that you tick off the permanent bonuses yourself: passive points, spirit, resistances and so on.
-The bonus of the area that you are in is marked, and the window warns when an area is too low for full
+Below that are the permanent bonuses: passive points, spirit, resistances and so on. The game writes most
+of them into its log when you get them, and then they are ticked by themselves. Click the others, and
+click again to take a tick away. The bonus of the area that you are in is marked, and the window warns when an area is too low for full
 experience. "New character" clears both lists.
 
 ### Regex
@@ -384,6 +396,7 @@ Mod+N { spawn "/home/YOU/.local/bin/wraelay" "toggle" "notes"; }
 | `~/.local/share/wraelay/browser-*` | the browser profile of the overlay |
 | `~/.config/wraelay/config.json` | settings |
 | `~/.local/state/wraelay/state.json` | notes, builds, timers, checklist, window positions |
+| `~/.local/share/RustyPathOfBuilding2/` | the files of Path of Building, and the builds that you save in it |
 | `~/.local/state/wraelay/*.log` | messages of the overlay (`daemon.log`), Path of Building and the browser |
 | `~/.cache/wraelay/` | pages and pictures. Can be deleted at any time |
 | `~/.config/niri/wraelay.kdl` | the key on niri |
@@ -441,7 +454,7 @@ computer".
 | "The trade site allows the next search in 30 seconds" | Wait. The site limits searches per address, and a browser with trade tabs counts too |
 | The tree does not show "In the game" | The log has no passive yet, or the folder of the game is not known. See the next line |
 | The campaign window does not follow | Settings must show the folder of the game. The log appears after the first start of the game: `logs/Client.txt` |
-| Path of Building does not open | `~/.local/state/wraelay/pob.log` has its messages. `vulkaninfo --summary` must list a graphics card |
+| Path of Building does not open | `~/.local/state/wraelay/pob.log` has its messages. `vulkaninfo --summary` must list a graphics card. Old ones, like Intel before 2015, cannot run it; use its web version |
 | A website does not open inside | `~/.local/state/wraelay/browser.log` has the messages of the browser. Choose another browser in Settings, "Programs" |
 | It does not update itself | Settings shows why under "Install new versions". Only the installed program does it, not one that was started from the unpacked folder |
 | A new version makes trouble | `~/.local/bin/wraelay update --back`, and please [report it](#report-a-problem) |
@@ -544,6 +557,8 @@ passes everything on to the compositor, but turns its window into another surfac
 | `app.rs`, `theme.rs`, `hub.rs` | windows, search field, dock; look; what the tools share |
 | `poe2db.rs`, `page.rs`, `reader.rs` | index, pages and how they are shown |
 | `build.rs`, `pob.rs`, `tree.rs`, `treeview.rs` | builds, codes, passive tree |
+| `share.rs`, `sheet.rs`, `names.rs` | builds from websites and files |
+| `pobfiles.rs` | downloads the files of Path of Building |
 | `item.rs`, `check.rs`, `trade.rs` | item text, item check, trade site |
 | `prices.rs`, `market.rs`, `campaign.rs`, `route.rs`, `game.rs`, `regex.rs`, `notes.rs`, `web.rs` | the other tools |
 | `embed.rs`, `guest.rs` | programs inside the overlay |

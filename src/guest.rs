@@ -3,7 +3,7 @@
 use crate::{
     config::Config,
     embed::{Embedded, News, Place},
-    sys, theme,
+    pobfiles, sys, theme,
 };
 use egui::{Rect, Sense, Ui, pos2, vec2};
 use std::{
@@ -63,11 +63,20 @@ impl Guest {
         let gone = self.prog.ended();
         match self.prog.error() {
             Some(e) => Some(format!("{}: {e}", self.name)),
+            None if gone && !self.prog.was_visible() && self.lacks_graphics() => {
+                Some("Path of Building does not support the graphics card of this computer. Its web version is at pob.cool, in the Web window.".into())
+            }
             None if gone && !self.prog.was_visible() => {
                 Some(format!("{} ended without opening a window. Its messages are in {}.", self.name, self.prog.log.display()))
             }
             None => gone.then(String::new),
         }
+    }
+
+    /// Path of Building ended because the graphics driver cannot do what it needs.
+    fn lacks_graphics(&self) -> bool {
+        let log = std::fs::read_to_string(&self.prog.log).unwrap_or_default();
+        self.key == POB && log.contains("Unsupported features were requested")
     }
 
     pub fn news(&self) -> News {
@@ -94,6 +103,10 @@ impl Guest {
     pub fn rest(&mut self, allowed: bool) {
         if allowed && self.hidden.is_some_and(|t| t.elapsed() >= PAUSE) {
             self.hidden = None;
+            if self.key == POB && !pobfiles::complete() {
+                // It is still getting its files.
+                return;
+            }
             self.prog.pause();
         }
     }

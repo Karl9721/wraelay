@@ -13,7 +13,7 @@ use std::{
 pub const RELEASES: &str = "https://github.com/Karl9721/wraelay/releases";
 
 /// What is new, for the message after an update.
-pub const NEWS: &str = "New: it also works on GNOME and in X11 sessions.";
+pub const NEWS: &str = "New: builds from Mobalytics, Maxroll and other websites, a Path of Building download that goes on while you play, and campaign bonuses that tick themselves.";
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const EVERY: Duration = Duration::from_secs(3 * 3600);

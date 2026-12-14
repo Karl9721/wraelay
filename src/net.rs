@@ -63,19 +63,35 @@ pub fn download(url: &str) -> Result<Vec<u8>, String> {
     exchange(url, None, Duration::from_secs(15 * 60))?.ok(url)
 }
 
-fn exchange(url: &str, json: Option<&str>, limit: Duration) -> Result<Reply, String> {
-    let fail = |e: ureq::Error| match e {
+/// The content of a very large file, as it arrives. Who reads it has to notice when nothing
+/// comes any more.
+pub fn stream(url: &str) -> Result<impl Read + Send + 'static, String> {
+    let limit = Some(Duration::from_secs(30));
+    let r = AGENT.get(url).config().timeout_recv_response(limit).timeout_global(Some(DAY)).build().call();
+    let r = r.map_err(|e| explain(url, e))?;
+    let status = r.status().as_u16();
+    if !(200..300).contains(&status) {
+        Reply { status, headers: r.headers().clone(), body: Vec::new() }.ok(url)?;
+    }
+    Ok(r.into_body().into_reader())
+}
+
+fn explain(url: &str, e: ureq::Error) -> String {
+    match e {
         ureq::Error::Timeout(_) => format!("{} did not answer in time", host(url)),
         ureq::Error::HostNotFound | ureq::Error::Io(_) | ureq::Error::ConnectionFailed => {
             format!("cannot reach {}; check the internet connection", host(url))
         }
         e => format!("{}: {e}", host(url)),
-    };
+    }
+}
+
+fn exchange(url: &str, json: Option<&str>, limit: Duration) -> Result<Reply, String> {
     let r = match json {
         Some(body) => AGENT.post(url).config().timeout_global(Some(limit)).build().header("Content-Type", "application/json").send(body),
         None => AGENT.get(url).config().timeout_global(Some(limit)).build().call(),
     };
-    let mut r = r.map_err(fail)?;
+    let mut r = r.map_err(|e| explain(url, e))?;
     let mut body = Vec::new();
     r.body_mut()
         .as_reader()

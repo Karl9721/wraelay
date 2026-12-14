@@ -73,6 +73,69 @@ const REWARDS: &[Reward] = &[
     r("medved", 7, "Expedition", "Find Medved's Boon in a Remnant encounter", "5% increased maximum Life and Mana"),
 ];
 
+/// Whether the game said that it gave this reward. `act` is that of the area, or 0.
+fn given(id: &str, area: &str, act: u8, text: &str) -> bool {
+    let book = text.starts_with("2 ") && text.ends_with("Passive Skill Points");
+    // An item with a bonus can be used later than it was found, but hardly in another act.
+    match id {
+        "crowbell" => book && area == "G1_11",
+        "lute" => book && matches!(area, "G1_town" | "G1_13_1"),
+        "kabala" => book && area == "G2_4_1",
+        "letter" => book && matches!(area, "G2_town" | "G2_8" | "G2_8a"),
+        "silverfist" => book && area == "G3_3",
+        "sacrifice" => book && area == "G3_16",
+        "omniphobia" => book && matches!(area, "G4_2_1" | "G4_2_2"),
+        "yama" => book && matches!(area, "G4_4_1" | "G4_4_2" | "G4_4_3"),
+        "thrax" => book && matches!(area, "G5_6" | "G5_town"),
+        "armando" => book && area == "G5_4",
+        "oriana" => book && area == "G6_5",
+        "beast" => book && matches!(area, "G6_6_2" | "G6_town" | "G_Endgame_Town"),
+        "beira" => text == "+10% to Cold Resistance",
+        "blackjaw" => text == "+10% to Fire Resistance",
+        "garukhan" => text == "+10% to Lightning Resistance" && act < 4,
+        "blindbeast" => text == "+10% to Lightning Resistance" && act >= 4,
+        "mists" => text == "+30 to Spirit" && act < 3,
+        "ignagduk" => text == "+30 to Spirit" && act >= 3,
+        "blight" => text == "+40 to Spirit",
+        "candlemass" => text == "+20 to maximum Life",
+        "relics" => text.contains("Charm Slot"),
+        "venom" => act == 3 && ["Stun Threshold", "Ailment Threshold", "Mana Regeneration Rate"].iter().any(|t| text.ends_with(t)),
+        "navali" => text == "5% increased maximum Mana",
+        "justice" => text.ends_with("Recovery from Flasks"),
+        "vial" => text == "5% increased maximum Life" && (5..=6).contains(&act),
+        "vorana" => text == "+5% to all Elemental Resistances",
+        "uhtred" => text == "+10 to Spirit",
+        "medved" => text == "5% increased maximum Life and Mana",
+        _ => false,
+    }
+}
+
+/// The rewards that the log mentions.
+fn received<'a>(gains: impl Iterator<Item = (&'a str, &'a str)>) -> BTreeSet<&'static str> {
+    let mut out = BTreeSet::new();
+    let mut tests = [false; 3];
+    for (area, text) in gains {
+        let act = AREAS.get(area).map_or(0, |a| a.act);
+        out.extend(REWARDS.iter().map(|x| x.id).filter(|id| given(id, area, act, text)));
+        // The tests of the three ancestors are one entry here.
+        if act == 4 {
+            let pairs = [["+5 to Dexterity", "+5% to Lightning Resistance"], ["+5 to Intelligence", "+5% to Cold Resistance"], ["+5 to Strength", "+5% to Fire Resistance"]];
+            for (done, pair) in tests.iter_mut().zip(pairs) {
+                *done |= pair.contains(&text);
+            }
+        }
+    }
+    if tests == [true; 3] {
+        out.insert("tests");
+    }
+    out
+}
+
+/// Ticks by hand have the same list as those of the story, with other names.
+fn hand(id: &str) -> String {
+    format!("reward-{id}")
+}
+
 pub struct Campaign {
     log: Option<Log>,
     journey: Option<Journey>,
@@ -99,7 +162,7 @@ impl Campaign {
     }
 
     /// Follows the log file while the window is visible.
-    pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>, marks: &mut Marks) -> bool {
+    pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>, marks: &mut Marks, done: &mut BTreeSet<String>) -> bool {
         if self.looked.is_some_and(|t| t.elapsed() < self.look_in()) {
             return false;
         }
@@ -109,7 +172,7 @@ impl Campaign {
             self.log = dir.as_deref().map(Log::open);
             self.journey = dir.as_deref().map(Journey::open);
         }
-        let moved = self.journey.as_mut().is_some_and(|j| j.read() | marks.follow(j));
+        let moved = self.journey.as_mut().is_some_and(|j| j.read() | marks.follow(j, done));
         let Some(l) = &mut self.log else { return false };
         let any = l.read();
         if any && l.area != self.seen {
@@ -135,25 +198,25 @@ impl Campaign {
             ui.add_space(6.0);
         }
         let zone = self.log.as_ref().and_then(|l| AREAS.get(l.area.as_str())).map(|a| a.name);
+        // What was done is what the log says and what was ticked. The last click decides.
+        let log = self.journey.as_ref().filter(|j| !j.behind()).map(|j| received(j.gains(marks.after()))).unwrap_or_default();
+        let have: BTreeSet<&str> = REWARDS.iter().map(|x| x.id).filter(|id| marks.get(&hand(id)).unwrap_or_else(|| log.contains(id) || done.contains(*id))).collect();
         let foot = if pins { 0.0 } else { 40.0 };
         ScrollArea::vertical().auto_shrink([false, pins]).max_height(ui.available_height() - foot).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             self.next(ui, hub, marks, pins);
             if !pins {
                 theme::heading(ui, if self.act == 7 { "Permanent bonuses" } else { "Permanent bonuses in this act" });
+                ui.label(theme::small("Most are ticked when the game writes them into its log. Click the others, like the two benches."));
                 ui.add_space(2.0);
             }
             for x in REWARDS.iter().filter(|x| x.act == self.act) {
-                let on = done.contains(x.id);
+                let on = have.contains(x.id);
                 if pins && on {
                     continue;
                 }
                 if row(ui, hub, &Row { id: x.id, title: x.zone, page: x.zone, how: x.how, what: x.what }, on, zone == Some(x.zone)) {
-                    if on {
-                        done.remove(x.id);
-                    } else {
-                        done.insert(x.id.into());
-                    }
+                    marks.set(&hand(x.id), !on);
                 }
             }
             if !pins {
@@ -164,13 +227,13 @@ impl Campaign {
         if !pins {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let have = |f: fn(&Reward) -> u32| -> (u32, u32) {
-                    let sum = |all: bool| REWARDS.iter().filter(|x| all || done.contains(x.id)).map(f).sum();
+                let sums = |f: fn(&Reward) -> u32| -> (u32, u32) {
+                    let sum = |all: bool| REWARDS.iter().filter(|x| all || have.contains(x.id)).map(f).sum();
                     (sum(false), sum(true))
                 };
-                let (a, b) = have(|x| x.points);
+                let (a, b) = sums(|x| x.points);
                 ui.label(format!("{a} of {b} points"));
-                let (a, b) = have(|x| x.spirit);
+                let (a, b) = sums(|x| x.spirit);
                 ui.label(format!("{a} of {b} Spirit"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let sure = self.clear.is_some_and(|t| t.elapsed() < Duration::from_secs(4));
@@ -367,6 +430,27 @@ fn row(ui: &mut Ui, hub: &mut Hub, x: &Row, on: bool, here: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rewards_from_the_log() {
+        const BOOK: &str = "2 Weapon Set Passive Skill Points";
+        let all = [
+            ("G1_2", "+10% to Cold Resistance", "beira"), ("G1_11", BOOK, "crowbell"), ("G1_town", BOOK, "lute"), ("G1_town", "+30 to Spirit", "mists"), ("G1_15", "+20 to maximum Life", "candlemass"),
+            ("G2_4_1", BOOK, "kabala"), ("G2_6", "+1 Charm Slot", "relics"), ("G2_town", BOOK, "letter"), ("G2_9_2", "+10% to Lightning Resistance", "garukhan"),
+            ("G3_3", BOOK, "silverfist"), ("G3_town", "30% increased Elemental Ailment Threshold", "venom"), ("G3_6_1", "+10% to Fire Resistance", "blackjaw"), ("G3_7", "+30 to Spirit", "ignagduk"), ("G3_16", BOOK, "sacrifice"),
+            ("G4_1_1", "+10% to Lightning Resistance", "blindbeast"), ("G4_2_2", BOOK, "omniphobia"), ("G4_4_1", "5% increased maximum Mana", "navali"), ("G4_4_3", BOOK, "yama"), ("G4_5_1", "30% increased Mana Recovery from Flasks", "justice"),
+            ("G5_3_1", "5% increased maximum Life", "vial"), ("G5_town", BOOK, "thrax"), ("G5_8_2", "+40 to Spirit", "blight"), ("G5_4", BOOK, "armando"), ("G6_5", BOOK, "oriana"), ("G_Endgame_Town", BOOK, "beast"),
+            ("MapX", "+10 to Spirit", "uhtred"),
+        ];
+        for (area, text, id) in all {
+            assert_eq!(received([(area, text)].into_iter()).into_iter().collect::<Vec<_>>(), [id], "{area} {text}");
+        }
+        let tests = [("G4_4_2", "+5 to Dexterity"), ("G4_4_2", "+5% to Cold Resistance"), ("G4_4_2", "+5 to Strength")];
+        assert!(received(tests[..2].iter().copied()).is_empty());
+        assert_eq!(received(tests.into_iter()), BTreeSet::from(["tests"]));
+        // All but the two benches, Kaimana's lesson and two boons, whose lines are not known for sure.
+        assert_eq!(received(all.iter().map(|x| (x.0, x.1)).chain(tests)).len() + 3 + 2, REWARDS.len());
+    }
 
     #[test]
     fn rewards_are_consistent() {

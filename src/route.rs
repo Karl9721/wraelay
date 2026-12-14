@@ -4,7 +4,7 @@
 
 use crate::game::{AREAS, Journey};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Step {
     pub id: &'static str,
@@ -107,14 +107,18 @@ pub struct Marks {
 }
 
 impl Marks {
-    /// Drops the ticks of an older character. Returns true if there were any.
-    pub fn follow(&mut self, j: &Journey) -> bool {
+    /// Drops the ticks of an older character, also the `rewards`. Returns true if there were any.
+    pub fn follow(&mut self, j: &Journey, rewards: &mut BTreeSet<String>) -> bool {
         // The journey of a large log is only right when all of it was read.
         if j.behind() || j.start <= self.start {
             return false;
         }
+        let mut any = !self.by_hand.is_empty();
+        if !self.start.is_empty() {
+            any |= !rewards.is_empty();
+            rewards.clear();
+        }
         self.start.clone_from(&j.start);
-        let any = !self.by_hand.is_empty();
         self.by_hand.clear();
         any
     }
@@ -125,6 +129,16 @@ impl Marks {
         if let Some(j) = j {
             self.after.clone_from(&j.last);
         }
+    }
+
+    /// What was ticked or taken back by hand.
+    pub fn get(&self, id: &str) -> Option<bool> {
+        self.by_hand.get(id).copied()
+    }
+
+    /// Up to this time everything in the log belongs to an older character.
+    pub fn after(&self) -> &str {
+        &self.after
     }
 
     pub fn set(&mut self, id: &str, on: bool) {
@@ -180,7 +194,6 @@ impl Step {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
 
     fn journey(codes: &[(&str, u32)]) -> Journey {
         let dir = std::env::temp_dir().join(format!("wraelay-route-{}-{:?}", std::process::id(), std::thread::current().id()));

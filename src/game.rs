@@ -50,6 +50,21 @@ fn libraries() -> Vec<PathBuf> {
     out
 }
 
+/// The folders in which the Build Planner of the game looks for files. Each Steam program has a
+/// Windows of its own, and a game that was added by hand has another number.
+pub fn planner_dirs() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for l in libraries() {
+        for one in std::fs::read_dir(l.join("steamapps/compatdata")).into_iter().flatten().flatten() {
+            let dir = one.path().join("pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/BuildPlanner");
+            if dir.is_dir() {
+                out.push(dir);
+            }
+        }
+    }
+    out
+}
+
 /// The values of `"path"` in Steam's `libraryfolders.vdf`.
 fn library_paths(vdf: &str) -> Vec<PathBuf> {
     vdf.lines()
@@ -84,6 +99,10 @@ pub struct Log {
     pub name: String,
     pub class: String,
     pub level: u32,
+    /// The game started or somebody logged in, so this can be another character now.
+    fresh: bool,
+    /// Somebody else who gained the last level.
+    other: String,
 }
 
 impl Log {
@@ -132,12 +151,24 @@ impl Log {
                 return true;
             }
         }
+        if is_login(l) {
+            self.fresh = true;
+            return false;
+        }
         // `[INFO Client 1] : Name (Ranger) is now level 12`. Chat lines have text before the colon.
         if let Some(r) = l.split("] : ").nth(1)
             && let Some((who, level)) = r.split_once(" is now level ")
             && let Some((name, class)) = who.rsplit_once(" (")
             && let Ok(level) = level.trim().parse()
         {
+            // The same line appears for others in the party. A new character, or one that gains two
+            // levels while the old one gains none, is more likely the player's own.
+            if !self.fresh && !self.name.is_empty() && self.name != name && level != 2 && self.other != name {
+                self.other = name.to_string();
+                return false;
+            }
+            self.fresh = false;
+            self.other.clear();
             self.name = name.to_string();
             self.class = class.trim_end_matches(')').to_string();
             self.level = level;
@@ -145,6 +176,35 @@ impl Log {
         }
         false
     }
+}
+
+/// The line was written when the game started, or before somebody chose a character.
+fn is_login(l: &str) -> bool {
+    match l.split_once("] ") {
+        None => l.trim_end().ends_with("***** LOG FILE OPENING *****"),
+        Some((_, text)) => text.starts_with("***** LOG FILE OPENING") || text.strip_prefix("Connected to ").is_some_and(|s| s.split(' ').next().is_some_and(|s| s.contains(".login."))),
+    }
+}
+
+/// `+10% to Cold Resistance` for `+10% to [Resistances|Cold Resistance].`
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text.trim();
+    while let Some((before, (inside, after))) = rest.split_once('[').and_then(|(b, r)| Some((b, r.split_once(']')?))) {
+        out += before;
+        out += inside.rsplit('|').next().unwrap_or_default();
+        rest = after;
+    }
+    (out + rest).trim_end_matches('.').to_string()
+}
+
+/// A permanent bonus that the game gave to the character.
+#[derive(PartialEq, Debug)]
+struct Gain {
+    time: String,
+    /// Code of the area where it happened.
+    area: String,
+    text: String,
 }
 
 /// A passive that was taken or given back, with the time in front of the line.
@@ -273,14 +333,19 @@ pub struct Journey {
     river: String,
     /// When an area of the endgame was entered last.
     endgame: String,
-    /// The time of the last line about an area.
+    /// The time of the last line that counted.
     pub last: String,
+    /// The current area.
+    area: String,
+    gains: Vec<Gain>,
+    /// Who reached level 2 since `start`. More than one only in a party.
+    names: Vec<String>,
 }
 
 impl Journey {
     pub fn open(game: &Path) -> Journey {
         let none = String::new;
-        Journey { tail: Tail::open(game), visits: HashMap::new(), start: none(), river: none(), endgame: none(), last: none() }
+        Journey { tail: Tail::open(game), visits: HashMap::new(), start: none(), river: none(), endgame: none(), last: none(), area: none(), gains: Vec::new(), names: Vec::new() }
     }
 
     /// Reads what was added since the last time. Returns true if something is different now.
@@ -289,7 +354,9 @@ impl Journey {
         let (emptied, lines) = self.tail.lines();
         if emptied {
             self.visits.clear();
-            [&mut self.start, &mut self.river, &mut self.endgame, &mut self.last].into_iter().for_each(String::clear);
+            self.gains.clear();
+            self.names.clear();
+            [&mut self.start, &mut self.river, &mut self.endgame, &mut self.last, &mut self.area].into_iter().for_each(String::clear);
         }
         let any = each(&lines).filter(|l| self.line(l)).count() > 0;
         emptied || any || before != self.tail.behind
@@ -314,15 +381,39 @@ impl Journey {
                 self.endgame = time.to_string();
             }
             self.last = time.to_string();
+            self.area = code.to_string();
             self.visits.insert(code.to_string(), time.to_string());
             return true;
         }
         // Nobody reaches level 2 twice, so this is a new character and not a walk back.
-        if !self.river.is_empty() && self.start != self.river && text.starts_with(": ") && text.trim_end().ends_with(") is now level 2") {
-            self.start.clone_from(&self.river);
+        let Some(text) = text.strip_prefix(": ").map(str::trim_end) else { return false };
+        if let Some(who) = text.strip_suffix(") is now level 2") {
+            let new = !self.river.is_empty() && self.start != self.river;
+            if new {
+                self.start.clone_from(&self.river);
+                self.names.clear();
+            }
+            if !self.start.is_empty() && self.start == self.river {
+                self.names.extend(who.rsplit_once(" (").map(|w| w.0.to_string()));
+            }
+            return new;
+        }
+        // `: Name has received +20 to maximum Life.` or `: You have received ...`
+        if let Some((who, what)) = text.split_once(" received ")
+            && let Some(name) = who.strip_suffix(" has").or(who.strip_suffix(" have"))
+            && !name.contains([' ', ':'])
+            && (name == "You" || self.names.is_empty() || self.names.iter().any(|n| n == name))
+        {
+            self.last = time.to_string();
+            self.gains.push(Gain { time: time.to_string(), area: self.area.clone(), text: plain(what) });
             return true;
         }
         false
+    }
+
+    /// The bonuses that this character received, with the code of the area.
+    pub fn gains(&self, after: &str) -> impl Iterator<Item = (&str, &str)> {
+        self.gains.iter().filter(move |g| self.counts(&g.time, after)).map(|g| (g.area.as_str(), g.text.as_str()))
     }
 
     /// Whether this character has been in one of these areas. Visits up to the time `after`
@@ -366,6 +457,14 @@ mod tests {
         std::fs::write(&file, format!("{start}x [DEBUG Client 1] Generating level 12 area \"G1_13_1\" with seed 1\n")).unwrap();
         assert!(l.read());
         assert_eq!((l.area.as_str(), AREAS[l.area.as_str()].name, AREAS[l.area.as_str()].act), ("G1_13_1", "Ogham Farmlands", 1));
+        // Others in the party gain levels too. After a login it can be another character.
+        let mut text = std::fs::read_to_string(&file).unwrap();
+        for (more, name) in [("x [INFO Client 1] : Pal (Monk) is now level 30\n", "Abc"), ("x [INFO Client 1] : New (Monk) is now level 2\n", "New"), ("x [INFO Client 1] : Abc (Ranger) is now level 3\n", "New"), ("x [INFO Client 1] : Abc (Ranger) is now level 4\n", "Abc"), ("x [INFO Client 1] Connected to fra.login.pathofexile2.com in 32ms.\nx [INFO Client 1] : Alt (Monk) is now level 9\n", "Alt"), ("2026/12/13 ***** LOG FILE OPENING *****\nx [INFO Client 1] : Abc (Ranger) is now level 3\n", "Abc")] {
+            text += more;
+            std::fs::write(&file, &text).unwrap();
+            l.read();
+            assert_eq!(l.name, name);
+        }
         std::fs::write(&file, "x [INFO Client 1] #Troll: ] : Me (Monk) is now level 99x\n").unwrap();
         assert!(!l.read());
         std::fs::remove_dir_all(&dir).ok();
@@ -411,6 +510,8 @@ mod tests {
         let file = dir.join("logs/Client.txt");
         let area = |time: &str, level: u32, code: &str| format!("2026/12/13 {time} 1 2caa [DEBUG Client 1] Generating level {level} area \"{code}\" with seed 28\r\n");
         let level = |time: &str, n: u32| format!("2026/12/13 {time} 1 2caa [INFO Client 1] : Abc (Ranger) is now level {n}\r\n");
+        let mut text_all = String::new();
+        let text_line = |t: &mut String, time: &str, what: &str| *t += &format!("2026/12/13 {time} 1 2caa [INFO Client 1] : {what}\r\n");
         let mut j = Journey::open(&dir);
         assert!(j.behind() && j.read() && !j.behind() && !j.read());
         let mut text = area("10:00:00", 1, "G1_1") + &level("10:02:00", 2) + &area("10:10:00", 15, "G1_town") + &area("11:00:00", 46, "G4_7") + &area("12:00:00", 66, "MapX");
@@ -429,7 +530,17 @@ mod tests {
         assert!(j.read());
         assert!(!j.been(&["G4_7"], "") && j.been(&["G1_1"], "") && j.been(&["G1_town"], ""));
         assert_eq!((j.act(""), j.start.as_str(), j.last.as_str()), (1, "2026/12/13 14:00:00", "2026/12/13 14:10:00"));
+        // Bonuses of this character, not of others.
+        for (time, text) in [("14:20:00", "Abc has received +10% to [Resistances|Cold Resistance]."), ("14:21:00", "Other has received +20 to maximum Life."), ("14:22:00", "You have received 2 Weapon Set Passive Skill Points."), ("14:23:00", "Abc (Ranger) is now level 3")] {
+            text_line(&mut text_all, time, text);
+        }
+        text += &text_all;
+        std::fs::write(&file, &text).unwrap();
+        assert!(j.read());
+        assert_eq!(j.gains("").collect::<Vec<_>>(), [("G1_town", "+10% to Cold Resistance"), ("G1_town", "2 Weapon Set Passive Skill Points")]);
+        assert_eq!((j.gains("2026/12/13 14:20:00").count(), j.last.as_str()), (1, "2026/12/13 14:22:00"));
         // What somebody writes in the chat does not count.
+        text += "2026/12/13 15:00:00 1 2caa [INFO Client 1] #Me: You have received +20 to maximum Life.\n";
         text += "2026/12/13 15:00:00 1 2caa [INFO Client 1] #Me: ] Generating level 46 area \"G5_2\"\n";
         std::fs::write(&file, &text).unwrap();
         assert!(!j.read() && !j.been(&["G5_2"], ""));

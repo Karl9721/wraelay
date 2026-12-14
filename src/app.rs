@@ -11,6 +11,7 @@ use crate::{
     market::Market,
     notes::{self, Notes as NotesTool},
     page::PageWin,
+    pobfiles::{self, Install, Phase, Wish},
     reader,
     regex::RegexTool,
     settings::Settings as SettingsTool,
@@ -129,6 +130,11 @@ pub struct App {
     /// Timers that have rung, and until when that is shown.
     rung: Vec<(String, Instant)>,
     guests: Vec<Guest>,
+    /// Path of Building gets its files.
+    files: Option<Install>,
+    /// They are complete, and the user does not know it yet.
+    ready: bool,
+    small: Win,
     /// The program that has the keyboard instead of the overlay.
     typing: Option<&'static str>,
     /// A program has a new window in front of the overlay.
@@ -160,6 +166,8 @@ impl App {
     pub fn new(ctx: &Context) -> App {
         let store = Store::load();
         theme::install(ctx, store.cfg.animations);
+        // A download that the last run could not finish.
+        let files = if store.state.pob_files && !pobfiles::complete() { guest::pob(&store.cfg).filter(|l| pobfiles::knows(&l.program)).map(|l| Install::start(&l.program)) } else { None };
         App {
             open: false,
             quit: false,
@@ -184,6 +192,9 @@ impl App {
             settings: SettingsTool::default(),
             rung: Vec::new(),
             guests: Vec::new(),
+            files,
+            ready: false,
+            small: Win::default(),
             typing: None,
             behind: false,
             front: None,
@@ -260,6 +271,9 @@ impl App {
             }
             state.version = update::VERSION.into();
         }
+        if std::mem::take(&mut self.ready) {
+            self.notice = Some(("Path of Building is ready. Open it in the Build window.".into(), Instant::now() + Duration::from_secs(8)));
+        }
         if let Some(p) = self.store.take_problem() {
             self.notice = Some((p, Instant::now() + Duration::from_secs(12)));
         }
@@ -274,7 +288,7 @@ impl App {
     pub fn restart_in(&self, copied: bool) -> Option<Duration> {
         // A restart closes programs and pages, so it waits while one of them is in use.
         let page = self.pages.iter().any(|p| self.store.state.windows.get(&p.key).is_some_and(|w| w.pinned));
-        if self.open || page || !self.guests.is_empty() || !self.rung.is_empty() {
+        if self.open || page || !self.guests.is_empty() || !self.rung.is_empty() || self.files.as_ref().is_some_and(Install::busy) {
             return None;
         }
         self.update.restart_in(copied)
@@ -340,18 +354,48 @@ impl App {
         any |= before != self.rung.len() || (self.visible(Notes) && self.store.state.timers.iter().any(|t| t.ends.is_some()));
         if self.visible(Campaign) {
             let dir = &self.store.cfg.game_dir;
-            any |= self.campaign.follow(|| game::dir(dir), &mut self.store.state.story);
+            any |= self.campaign.follow(|| game::dir(dir), &mut self.store.state.story, &mut self.store.state.campaign);
         }
         if self.visible(Build) {
             let dir = &self.store.cfg.game_dir;
             any |= self.build.follow(|| game::dir(dir), &self.store.state.passives_after);
         }
+        any |= self.tend_files();
         any |= self.tend_guests();
         self.changed |= any;
     }
 
     fn visible(&self, t: Tool) -> bool {
         self.store.state.windows.get(t.key()).is_some_and(|w| w.open && (self.open || w.pinned))
+    }
+
+    /// Looks after the download for Path of Building. Returns true if something changed.
+    fn tend_files(&mut self) -> bool {
+        let Some(f) = &mut self.files else { return false };
+        if !f.poll() {
+            return false;
+        }
+        match f.phase() {
+            Phase::Done => {
+                self.files = None;
+                self.store.state.pob_files = false;
+                let waiting = std::mem::take(&mut self.win(guest::POB).open);
+                if waiting && self.open {
+                    self.open_pob();
+                } else if self.open {
+                    self.say("Path of Building is ready. Open it in the Build window.");
+                } else {
+                    self.ready = true;
+                }
+                self.store.save();
+            }
+            Phase::Failed(_) => {
+                self.store.state.pob_files = false;
+                self.store.save();
+            }
+            _ => {}
+        }
+        true
     }
 
     /// Reacts to what the embedded programs did. Returns true if something changed.
@@ -381,7 +425,8 @@ impl App {
             self.win(g.key).open = false;
             self.typing = self.typing.filter(|k| *k != g.key);
             if !message.is_empty() {
-                self.say(message);
+                // Longer than other messages, because it explains why a window is gone.
+                self.notice = Some((message, Instant::now() + Duration::from_secs(12)));
             }
             any = true;
         }
@@ -496,6 +541,14 @@ impl App {
             self.say("Path of Building is not installed here, so this is its web version.");
             return self.open_url("https://pob.cool/");
         };
+        if !pobfiles::complete() && pobfiles::knows(&l.program) {
+            if self.files.is_none() {
+                self.files = Some(Install::start(&l.program));
+                self.store.state.pob_files = true;
+                self.store.save();
+            }
+            return self.raise(guest::POB);
+        }
         let done = if self.inside() {
             self.open_guest(guest::POB, &l)
         } else {
@@ -623,8 +676,8 @@ impl App {
         self.type_to_search(&ctx);
         self.windows(&ctx, false);
         self.top_bar(&ctx);
-        self.corner(&ctx);
         self.dock(&ctx);
+        self.corner(&ctx);
         self.rings(&ctx);
         self.messages(&ctx);
         self.hub.explanations(&ctx);
@@ -650,6 +703,12 @@ impl App {
         if let Some(all) = &self.hub.prices {
             let text = format!("1 div = {} ex", crate::prices::amount(all.exalted));
             p.text(pos2(x, 60.0), Align2::RIGHT_CENTER, text, theme::body(15.0), ASH);
+        }
+        let version = format!("Wraelay {}", update::VERSION);
+        p.text(pos2(x, self.screen.max.y - 18.0), Align2::RIGHT_CENTER, version, theme::body(13.5), ASH);
+        if let Some(f) = &self.files {
+            p.text(pos2(x, self.screen.max.y - 38.0), Align2::RIGHT_CENTER, f.brief(), theme::body(13.5), BONE);
+            ctx.request_repaint_after(Duration::from_secs(1));
         }
         ctx.request_repaint_after(Duration::from_secs(60 - sys::unix_now() % 60));
     }
@@ -896,6 +955,35 @@ impl App {
         }
         let windows = &mut self.store.state.windows;
         self.pages.retain(|p| windows.get(&p.key).is_some_and(|w| w.open));
+        if let Some(f) = &self.files {
+            let size = vec2(620.0, 420.0).min(room.size());
+            let win = self.store.state.windows.entry(guest::POB.into()).or_default();
+            // The place of this small window is not that of the program.
+            let mut small = Win { open: win.open, ..self.small.clone() };
+            let look = WindowLook { title: "Path of Building", home: Rect::from_center_size(room.center(), size), min: vec2(420.0, 340.0), pins, opacity, room, bare: true };
+            let mut wish = None;
+            window(ctx, Id::new(guest::POB), &mut small, look, |ui| wish = f.ui(ui));
+            win.open = small.open;
+            self.small = small;
+            match wish {
+                Some(Wish::Cancel) => {
+                    f.cancel();
+                    self.files = None;
+                    self.store.state.pob_files = false;
+                    self.win(guest::POB).open = false;
+                }
+                Some(Wish::Again) => {
+                    self.files = None;
+                    self.hub.act.push(Action::Pob);
+                }
+                Some(Wish::Web) => {
+                    self.files = None;
+                    self.win(guest::POB).open = false;
+                    self.hub.act.push(Action::Web("https://pob.cool/".into()));
+                }
+                None => {}
+            }
+        }
         let zoom = self.zoom;
         for g in &mut self.guests {
             let title = g.title();

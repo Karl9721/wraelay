@@ -129,6 +129,8 @@ pub struct State {
     pub regex: Vec<Saved>,
     /// Size of the screen in logical pixels when the overlay was last open.
     pub screen: Option<[f32; 2]>,
+    /// The files of Path of Building are wanted but not complete yet.
+    pub pob_files: bool,
     /// The version that ran last, to tell about an update.
     pub version: String,
 }

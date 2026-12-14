@@ -1,10 +1,7 @@
 //! Path of Building codes: reading a shared build, and writing one with a tree from here.
 //! A code is the XML file of a build, packed with zlib and written as base64.
 
-use crate::{
-    net,
-    tree::{Plan, TREE},
-};
+use crate::tree::{Plan, TREE};
 use base64::{Engine, alphabet, engine::DecodePaddingMode, engine::general_purpose::GeneralPurposeConfig};
 use roxmltree::{Document, Node};
 use std::{
@@ -20,52 +17,6 @@ const LARGEST: u64 = 12 << 20;
 const URL_SAFE: base64::engine::GeneralPurpose =
     base64::engine::GeneralPurpose::new(&alphabet::URL_SAFE, GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent));
 
-#[derive(Debug, PartialEq)]
-pub enum Source {
-    Code(String),
-    /// Address of the plain code behind a link to one of the websites that share builds.
-    Link(String),
-}
-
-/// Websites that share builds: start of the address, and the address of the code for the rest of it.
-const SITES: &[(&str, &str, &str)] = &[
-    ("maxroll.gg/poe2/pob/", "https://maxroll.gg/poe2/api/pob/", ""),
-    ("pob.codes/b/", "https://api.pob.codes/", "/raw"),
-    ("pobb.in/", "https://pobb.in/pob/", ""),
-    ("poe.ninja/poe2/pob/", "https://poe.ninja/poe2/pob/raw/", ""),
-    ("poe2.ninja/pob/", "https://poe.ninja/poe2/pob/raw/", ""),
-    ("poe2db.tw/pob/", "https://poe2db.tw/pob/", "/raw"),
-    ("poe2db.tw/us/pob/", "https://poe2db.tw/pob/", "/raw"),
-    ("pastebin.com/", "https://pastebin.com/raw/", ""),
-    ("rentry.co/", "https://rentry.co/paste/", "/raw"),
-];
-
-/// Understands a code or a link. `None` for any other text.
-pub fn source(text: &str) -> Option<Source> {
-    let text = text.trim();
-    if let Some(rest) = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")) {
-        let rest = rest.strip_prefix("www.").unwrap_or(rest);
-        let (start, raw, end) = SITES.iter().find(|(s, ..)| rest.starts_with(s))?;
-        let id = rest[start.len()..].split(['?', '#']).next().unwrap_or_default().trim_end_matches('/');
-        let fine = !id.is_empty() && id.len() < 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_/".contains(c));
-        return fine.then(|| Source::Link(format!("{raw}{id}{end}")));
-    }
-    // Packed XML always starts like this.
-    let code: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    let packed = code.len() > 200 && (code.starts_with("eN") || code.starts_with("eJ") || code.starts_with("eA"));
-    let fine = packed && code.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_+/=".contains(&b));
-    fine.then_some(Source::Code(code))
-}
-
-/// Downloads the code behind a link.
-pub fn fetch(raw: &str) -> Result<String, String> {
-    let text = net::get_text(raw, net::DAY)?;
-    match source(&text) {
-        Some(Source::Code(c)) => parse(&c).map(|_| c),
-        _ => Err("There is no build behind this link.".into()),
-    }
-}
-
 /// The XML inside a code.
 fn unpack(code: &str) -> Result<String, String> {
     let bad = "This is not a complete Path of Building code.";
@@ -77,7 +28,7 @@ fn unpack(code: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&xml).chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t' | '\r')).collect())
 }
 
-fn pack(xml: &str) -> String {
+pub fn pack(xml: &str) -> String {
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
     let packed = z.write_all(xml.as_bytes()).and_then(|_| z.finish()).unwrap_or_default();
     URL_SAFE.encode(packed)
@@ -93,12 +44,15 @@ pub struct Build {
     /// Passive trees with their titles.
     pub trees: Vec<(String, Plan)>,
     pub tree: usize,
-    pub gear: Vec<Gear>,
-    pub skills: Vec<Group>,
+    /// Sets of gear with their titles, and which one is in use.
+    pub gear: Vec<(String, Vec<Gear>)>,
+    pub worn: usize,
+    pub skills: Vec<(String, Vec<Group>)>,
+    pub cast: usize,
     pub notes: String,
 }
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct Gear {
     pub slot: String,
     /// `NORMAL`, `MAGIC`, `RARE`, `UNIQUE` or `RELIC`.
@@ -119,8 +73,10 @@ pub struct Group {
 
 pub struct Gem {
     pub name: String,
+    /// 0: the build does not say.
     pub level: u32,
     pub quality: u32,
+    pub note: String,
     pub on: bool,
     pub support: bool,
 }
@@ -157,23 +113,35 @@ fn read(xml: &str) -> Result<Build, String> {
         b.tree = b.tree.min(b.trees.len().saturating_sub(1));
     }
     if let Some(items) = child("Items") {
-        b.gear = gear(&items);
+        (b.gear, b.worn) = gear(&items);
     }
     if let Some(s) = child("Skills") {
         let active = text(&s, "activeSkillSet");
-        let sets: Vec<_> = s.children().filter(|n| n.has_tag_name("SkillSet")).collect();
-        let set = sets.iter().find(|n| n.attribute("id") == Some(&active)).or(sets.first()).copied().unwrap_or(s);
-        for g in set.children().filter(|n| n.has_tag_name("Skill")) {
-            let gems = g.children().filter(|n| n.has_tag_name("Gem")).map(|m| Gem {
-                name: text(&m, "nameSpec"),
-                level: number(&m, "level"),
-                quality: number(&m, "quality"),
-                on: m.attribute("enabled") != Some("false"),
-                support: m.attribute("skillId").is_some_and(|s| s.starts_with("Support")) || m.attribute("gemId").is_some_and(|s| s.contains("/SupportGem")),
-            });
-            let gems: Vec<Gem> = gems.filter(|m| !m.name.is_empty()).collect();
-            if !gems.is_empty() {
-                b.skills.push(Group { label: plain(&text(&g, "label")), on: g.attribute("enabled") != Some("false"), gems });
+        let mut sets: Vec<_> = s.children().filter(|n| n.has_tag_name("SkillSet")).collect();
+        if sets.is_empty() {
+            sets.push(s);
+        }
+        for set in sets {
+            let mut all = Vec::new();
+            for g in set.children().filter(|n| n.has_tag_name("Skill")) {
+                let gems = g.children().filter(|n| n.has_tag_name("Gem")).map(|m| Gem {
+                    name: text(&m, "nameSpec"),
+                    level: if m.attribute("levelGiven") == Some("false") { 0 } else { number(&m, "level") },
+                    quality: number(&m, "quality"),
+                    note: plain(&text(&m, "note")),
+                    on: m.attribute("enabled") != Some("false"),
+                    support: m.attribute("skillId").is_some_and(|s| s.starts_with("Support")) || m.attribute("gemId").is_some_and(|s| s.contains("/SupportGem")),
+                });
+                let gems: Vec<Gem> = gems.filter(|m| !m.name.is_empty()).collect();
+                if !gems.is_empty() {
+                    all.push(Group { label: plain(&text(&g, "label")), on: g.attribute("enabled") != Some("false"), gems });
+                }
+            }
+            if !all.is_empty() {
+                if set.attribute("id") == Some(&active) {
+                    b.cast = b.skills.len();
+                }
+                b.skills.push((set_title(&set, b.skills.len()), all));
             }
         }
     }
@@ -238,7 +206,21 @@ fn plan(spec: &Node, class: &str, ascendancy: &str) -> Plan {
     p
 }
 
-fn gear(items: &Node) -> Vec<Gear> {
+/// The title of a set. Path of Building has none for a set that was never renamed.
+fn set_title(n: &Node, before: usize) -> String {
+    let title = plain(n.attribute("title").filter(|t| *t != "nil").unwrap_or_default().trim());
+    if title.is_empty() { format!("Set {}", before + 1) } else { title }
+}
+
+/// The place in `titles` that belongs to `title`: the same name, or the first part of the same
+/// stage, such as `Campaign: Act 1` for `Campaign`.
+pub fn kin<'a>(titles: impl Iterator<Item = &'a String> + Clone, title: &str) -> Option<usize> {
+    let head = |t: &'a str| t.split_once(": ").map_or(t, |p| p.0);
+    let wanted = title.split_once(": ").map_or(title, |p| p.0);
+    titles.clone().position(|t| t == title).or_else(|| titles.clone().position(|t| head(t) == wanted))
+}
+
+fn gear(items: &Node) -> (Vec<(String, Vec<Gear>)>, usize) {
     let mut all: HashMap<&str, Gear> = HashMap::new();
     for i in items.children().filter(|n| n.has_tag_name("Item")) {
         let raw: String = i.children().filter(|n| n.is_text()).filter_map(|n| n.text()).collect::<Vec<_>>().join("\n");
@@ -246,38 +228,52 @@ fn gear(items: &Node) -> Vec<Gear> {
             all.insert(i.attribute("id").unwrap_or_default(), g);
         }
     }
-    let active = items.attribute("activeItemSet").unwrap_or_default();
-    let sets: Vec<_> = items.children().filter(|n| n.has_tag_name("ItemSet")).collect();
-    let set = sets.iter().find(|n| n.attribute("id") == Some(active)).or(sets.first()).copied().unwrap_or(*items);
-    let mut out = Vec::new();
-    for s in set.children().filter(|n| n.has_tag_name("Slot")) {
-        if let Some(mut g) = s.attribute("itemId").and_then(|id| all.remove(id)) {
-            g.slot = match s.attribute("name").unwrap_or_default() {
-                "Weapon 1" => "Main hand".into(),
-                "Weapon 2" => "Off hand".into(),
-                "Weapon 1 Swap" => "Main hand, set II".into(),
-                "Weapon 2 Swap" => "Off hand, set II".into(),
-                "Flask 1" => "Life flask".into(),
-                "Flask 2" => "Mana flask".into(),
-                other => other.into(),
-            };
-            out.push(g);
-        }
-    }
     // Jewels sit in the tree.
     let tree = items.parent().into_iter().flat_map(|r| r.children()).find(|n| n.has_tag_name("Tree"));
+    let specs: Vec<_> = tree.iter().flat_map(|t| t.children()).filter(|n| n.has_tag_name("Spec")).collect();
     let spec = tree.and_then(|t| {
-        let specs: Vec<_> = t.children().filter(|n| n.has_tag_name("Spec")).collect();
         let n = t.attribute("activeSpec").and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
         specs.get(n.saturating_sub(1)).or(specs.first()).copied()
     });
-    for s in spec.into_iter().flat_map(|s| s.descendants()).filter(|n| n.has_tag_name("Socket")) {
-        if let Some(mut g) = s.attribute("itemId").and_then(|id| all.remove(id)) {
-            g.slot = "Jewel".into();
-            out.push(g);
+    let titles: Vec<String> = specs.iter().map(|s| s.attribute("title").unwrap_or_default().to_string()).collect();
+
+    let active = items.attribute("activeItemSet").unwrap_or_default();
+    let mut sets: Vec<_> = items.children().filter(|n| n.has_tag_name("ItemSet")).collect();
+    if sets.is_empty() {
+        sets.push(*items);
+    }
+    let (mut out, mut worn) = (Vec::new(), 0);
+    for set in sets {
+        let mut one = Vec::new();
+        let mut take = |id: Option<&str>, slot: &str| {
+            if let Some(g) = id.and_then(|id| all.get(id)) {
+                one.push(Gear { slot: slot.into(), ..g.clone() });
+            }
+        };
+        for s in set.children().filter(|n| n.has_tag_name("Slot")) {
+            let slot = match s.attribute("name").unwrap_or_default() {
+                "Weapon 1" => "Main hand",
+                "Weapon 2" => "Off hand",
+                "Weapon 1 Swap" => "Main hand, set II",
+                "Weapon 2 Swap" => "Off hand, set II",
+                "Flask 1" => "Life flask",
+                "Flask 2" => "Mana flask",
+                other => other,
+            };
+            take(s.attribute("itemId"), slot);
+        }
+        let own = set.attribute("title").and_then(|t| kin(titles.iter(), t)).map(|i| specs[i]).or(spec);
+        for s in own.into_iter().flat_map(|s| s.descendants()).filter(|n| n.has_tag_name("Socket")) {
+            take(s.attribute("itemId"), "Jewel");
+        }
+        if !one.is_empty() {
+            if set.attribute("id") == Some(active) {
+                worn = out.len();
+            }
+            out.push((set_title(&set, out.len()), one));
         }
     }
-    out
+    (out, worn)
 }
 
 /// Reads the text of one item. Uniques can have several versions in one text; only the chosen one counts.
@@ -371,14 +367,32 @@ fn ranges(text: &str, at: Option<&str>) -> String {
     out + rest
 }
 
-/// A code with this tree. Everything else comes from `code`, if there is one.
-pub fn write(code: &str, plan: &Plan, level: u32) -> Result<String, String> {
+/// Text inside XML, also inside an attribute.
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\n' | '\t' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// One tree, without the end of its element.
+pub fn spec(title: &str, plan: &Plan) -> String {
     let class = TREE.class(plan.class);
     let asc = TREE.ascendancy(&plan.ascendancy);
     let list = |f: &dyn Fn(&u32, &u8) -> bool| plan.taken.iter().filter(|(id, set)| f(id, set)).map(|(id, _)| id.to_string()).collect::<Vec<_>>().join(",");
     let chosen = |c: u32| list(&|id, _| plan.choices.get(id) == Some(&c) && is_attribute(*id));
     let mut spec = format!(
-        r#"<Spec title="From Wraelay" treeVersion="{TREE_VERSION}" classInternalId="{}" ascendancyInternalId="{}" classId="{}" ascendClassId="{}" secondaryAscendClassId="0" masteryEffects="" nodes="{}">"#,
+        r#"<Spec title="{}" treeVersion="{TREE_VERSION}" classInternalId="{}" ascendancyInternalId="{}" classId="{}" ascendClassId="{}" secondaryAscendClassId="0" masteryEffects="" nodes="{}">"#,
+        escape(title),
         class.number,
         asc.map_or("", |a| a.id),
         TREE.classes.iter().position(|c| c.number == class.number).unwrap_or(0) + 1,
@@ -395,12 +409,20 @@ pub fn write(code: &str, plan: &Plan, level: u32) -> Result<String, String> {
     for (id, effect) in plan.choices.iter().filter(|(id, _)| plan.taken.contains_key(id) && !is_attribute(**id)) {
         spec += &format!(r#"<VariantOverride nodeId="{id}" effectId="{effect}"/>"#);
     }
-    spec += "</Overrides>";
+    spec + "</Overrides>"
+}
+
+/// A code with this tree. Everything else comes from `code`, if there is one.
+pub fn write(code: &str, plan: &Plan, level: u32) -> Result<String, String> {
+    let class = TREE.class(plan.class);
+    let asc = TREE.ascendancy(&plan.ascendancy);
+    let new = |title: &str| spec(title, plan);
 
     if code.is_empty() {
         let head = format!(r#"level="{}" targetVersion="0_1" className="{}" ascendClassName="{}" mainSocketGroup="1" viewMode="TREE""#, level.max(1), class.name, asc.map_or("None", |a| a.name));
         return Ok(pack(&format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?><PathOfBuilding2><Build {head}/><Tree activeSpec="1">{spec}</Spec></Tree></PathOfBuilding2>"#
+            r#"<?xml version="1.0" encoding="UTF-8"?><PathOfBuilding2><Build {head}/><Tree activeSpec="1">{}</Spec></Tree></PathOfBuilding2>"#,
+            new("From Wraelay")
         )));
     }
     let xml = unpack(code)?;
@@ -409,6 +431,8 @@ pub fn write(code: &str, plan: &Plan, level: u32) -> Result<String, String> {
     let specs: Vec<_> = tree.children().filter(|n| n.has_tag_name("Spec")).collect();
     let active = tree.attribute("activeSpec").and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
     let old = specs.get(active.saturating_sub(1)).or(specs.first()).ok_or("This build has no tree.")?;
+    // The title ties the tree to the gear and the skills of the same stage.
+    let mut spec = new(old.attribute("title").unwrap_or("From Wraelay"));
     // The jewels stay in their sockets.
     if let Some(s) = old.children().find(|n| n.has_tag_name("Sockets")) {
         spec += &xml[s.range()];
@@ -487,14 +511,17 @@ Implicits: 0
         assert_eq!(p.taken, BTreeMap::from([(4, 0), (52, 1), (1140, 0)]));
         assert_eq!(p.choices, BTreeMap::from([(1140, 2)]));
         assert_eq!(b.notes, "Buy a bow");
-        assert_eq!(b.skills.len(), 1);
-        assert!(!b.skills[0].gems[0].support && b.skills[0].gems[1].support && !b.skills[0].gems[1].on);
-        let slots: Vec<_> = b.gear.iter().map(|g| (g.slot.as_str(), g.name.as_str())).collect();
+        assert_eq!((b.skills.len(), b.cast, b.skills[0].0.as_str(), b.skills[0].1.len()), (1, 0, "Set 1", 1));
+        let gems = &b.skills[0].1[0].gems;
+        assert!(!gems[0].support && gems[1].support && !gems[1].on);
+        assert_eq!((b.gear.len(), b.worn), (1, 0));
+        let gear = &b.gear[0].1;
+        let slots: Vec<_> = gear.iter().map(|g| (g.slot.as_str(), g.name.as_str())).collect();
         assert_eq!(slots, [("Boots", "Sorrow Tread"), ("Belt", "Some Belt"), ("Jewel", "Fine Ruby")]);
-        assert_eq!(b.gear[0].props, [("Energy Shield".to_string(), "118".to_string())]);
-        assert_eq!(b.gear[0].implicits, ["+14% to Fire Resistance"]);
-        assert_eq!(b.gear[0].mods, ["+35 to maximum Life", "35% increased Movement Speed"]);
-        assert_eq!(b.gear[1].mods, ["+30 to Strength"]);
+        assert_eq!(gear[0].props, [("Energy Shield".to_string(), "118".to_string())]);
+        assert_eq!(gear[0].implicits, ["+14% to Fire Resistance"]);
+        assert_eq!(gear[0].mods, ["+35 to maximum Life", "35% increased Movement Speed"]);
+        assert_eq!(gear[1].mods, ["+30 to Strength"]);
     }
 
     #[test]
@@ -508,26 +535,10 @@ Implicits: 0
         assert_eq!(b.trees[1].1, p);
         assert_eq!(b.trees[0].0, "Act 1");
         // Items, jewels and notes are still there.
-        assert_eq!((b.gear.len(), b.notes.as_str()), (3, "Buy a bow"));
+        assert_eq!((b.gear[0].1.len(), b.notes.as_str()), (3, "Buy a bow"));
         let alone = parse(&write("", &p, 40).unwrap()).unwrap();
         assert_eq!((alone.class.as_str(), alone.ascendancy.as_str(), alone.level), ("Ranger", "Deadeye", 40));
         assert_eq!(alone.trees[0].1, p);
-    }
-
-    #[test]
-    fn recognises_links_and_codes() {
-        let link = |s: &str| match source(s) {
-            Some(Source::Link(l)) => l,
-            x => format!("{x:?}"),
-        };
-        assert_eq!(link("https://pobb.in/mXimQTD9K2Wv"), "https://pobb.in/pob/mXimQTD9K2Wv");
-        assert_eq!(link(" https://poe.ninja/poe2/pob/2d232?x=1 "), "https://poe.ninja/poe2/pob/raw/2d232");
-        assert_eq!(link("https://pob.codes/b/-B2C_01c6kG"), "https://api.pob.codes/-B2C_01c6kG/raw");
-        assert_eq!(link("https://maxroll.gg/poe2/pob/abc/"), "https://maxroll.gg/poe2/api/pob/abc");
-        assert_eq!(source("https://example.com/eNabc"), None);
-        assert_eq!(source("https://pobb.in/../x?"), None);
-        assert_eq!(source("hello there"), None);
-        assert!(matches!(source(&pack(XML)), Some(Source::Code(_))));
     }
 
     #[test]
@@ -557,7 +568,7 @@ Implicits: 0
                     let p = &b.trees[b.tree].1;
                     let lost: usize = p.taken.len() - p.taken.keys().filter(|id| p.shows(TREE.node(TREE.index(**id).unwrap()))).count();
                     println!("{:?}: {} {} {}, {:?}, hidden {lost}, {} gear, {} skills, {} stats, notes {}", f.file_name(), b.class, b.ascendancy, b.level, p.points(), b.gear.len(), b.skills.len(), b.stats.len(), b.notes.len());
-                    println!("   {:?}", b.gear.iter().map(|g| format!("{}={}", g.slot, g.name)).collect::<Vec<_>>());
+                    println!("   {:?}", b.gear.iter().flat_map(|g| &g.1).map(|g| format!("{}={}", g.slot, g.name)).collect::<Vec<_>>());
                     let again = parse(&write(&code, p, b.level).unwrap()).unwrap();
                     assert_eq!(&again.trees[again.tree].1.taken, &p.taken);
                 }

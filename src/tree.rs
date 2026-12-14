@@ -186,6 +186,27 @@ impl Tree {
         self.by_log.get(name).copied()
     }
 
+    #[cfg(test)]
+    pub fn log_name(&self, i: u16) -> &'static str {
+        self.by_log.iter().find(|(_, n)| **n == i).map_or("", |(k, _)| k)
+    }
+
+    /// The same for names from websites, which have small letters and `-` for `_`.
+    pub fn logged_lower(&self, name: &str) -> Option<u16> {
+        let alike = |k: &str| k.len() == name.len() && k.bytes().zip(name.bytes()).all(|(a, b)| a.eq_ignore_ascii_case(&b) || a == b'_' && b == b'-');
+        self.by_log.iter().find(|(k, _)| alike(k)).map(|(_, i)| *i)
+    }
+
+    /// The passive whose choices include this effect.
+    pub fn with_choice(&self, effect: u32) -> Option<&Node> {
+        self.nodes.iter().find(|n| n.variants.iter().any(|v| v.who == Who::Choice(effect)))
+    }
+
+    /// The first class whose start touches one of these passives. Some classes share a start.
+    pub fn class_for(&self, taken: &BTreeMap<u32, u8>) -> Option<u8> {
+        self.classes.iter().find(|c| self.links[c.start as usize].iter().any(|n| taken.contains_key(&self.nodes[*n as usize].id))).map(|c| c.number)
+    }
+
     pub fn node(&self, i: u16) -> &Node {
         &self.nodes[i as usize]
     }
@@ -205,6 +226,11 @@ impl Tree {
 }
 
 impl Node {
+    /// The name without any choice or class.
+    pub fn plain_name(&self) -> &'static str {
+        self.name
+    }
+
     pub fn radius(&self) -> f32 {
         match self.kind {
             Kind::Small | Kind::Attribute | Kind::Choice => 27.0,

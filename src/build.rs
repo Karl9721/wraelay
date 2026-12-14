@@ -1,18 +1,20 @@
-//! Build: saved builds from Path of Building codes or links, and plans on the passive tree.
+//! Build: saved builds from codes, websites and files, and plans on the passive tree.
 
 use crate::{
     config::SavedBuild,
     game::Passives,
     hub::{Action, Hub},
     net::Load,
-    pob::{self, Build, Gear, Source},
+    pob::{self, Build, Gear, Group},
     reader,
+    share::{self, Found, Local, Source},
     theme::{self, ASH, BONE, CANDLE, EMBER, SLATE, game, icon},
     tree::{Plan, TREE},
     treeview::View,
 };
 use egui::{Align, Align2, Color32, ComboBox, Layout, Rect, RichText, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
 use std::{
+    collections::HashSet,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -34,14 +36,25 @@ pub struct BuildTool {
     read: Option<(String, Result<Build, String>)>,
     /// Which tree of the build is shown. One more than there are: the changed one.
     tree: usize,
+    /// Which set of gear and which set of skills is shown.
+    worn: usize,
+    cast: usize,
     view: View,
     shown: Option<usize>,
     input: String,
     /// A build that is being downloaded.
-    load: Load<String>,
+    load: Load<Found>,
+    /// The page that it comes from, if a person could open it.
+    page: String,
     problem: String,
     /// A build that was found in the clipboard.
     offer: Option<String>,
+    /// Build files on this computer, and when the folders were last read.
+    files: Vec<Local>,
+    reading: Load<Vec<Local>>,
+    read_at: Option<Instant>,
+    /// Files that were added already.
+    added: HashSet<PathBuf>,
     /// The build whose removal has to be confirmed.
     sure: Option<(usize, Instant)>,
     /// The log of the game, for the passives that the character has.
@@ -57,6 +70,8 @@ pub enum Count {
 }
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
+/// A file that was just downloaded shows up after this time at the latest.
+const FILES_EVERY: Duration = Duration::from_secs(5);
 
 impl BuildTool {
     /// How long it takes until the log should be read again.
@@ -92,46 +107,70 @@ impl BuildTool {
 
     /// The clipboard has new text.
     pub fn seen(&mut self, text: &str) {
-        self.offer = pob::source(text).map(|_| text.trim().to_string());
+        self.offer = share::source(text).map(|_| text.trim().to_string());
     }
 
     /// Collects a finished download. Returns true if something changed.
     pub fn poll(&mut self, builds: &mut Vec<SavedBuild>, chosen: &mut usize) -> bool {
+        let mut any = false;
+        if self.reading.poll() {
+            if let Load::Ready(files) = std::mem::take(&mut self.reading) {
+                any = files != self.files;
+                self.files = files;
+            }
+        }
         if !self.load.poll() {
-            return false;
+            return any;
         }
         match std::mem::take(&mut self.load) {
-            Load::Ready(code) => self.save(code, builds, chosen),
+            Load::Ready(found) => self.save(found, builds, chosen),
             Load::Failed(e) => self.problem = e,
             other => self.load = other,
         }
         true
     }
 
-    fn add(&mut self, text: &str, builds: &mut Vec<SavedBuild>, chosen: &mut usize) {
-        self.problem.clear();
-        match pob::source(text) {
-            Some(Source::Code(c)) => self.save(c, builds, chosen),
-            Some(Source::Link(raw)) => self.load = Load::start(move || pob::fetch(&raw)),
-            None => self.problem = "That is no build code, and no link to a site that shares builds.".into(),
+    /// Reads the folders with build files from time to time while somebody could want one.
+    fn look_for_files(&mut self, ctx: &egui::Context) {
+        if self.reading.is_empty() && self.read_at.is_none_or(|t| t.elapsed() >= FILES_EVERY) {
+            self.read_at = Some(Instant::now());
+            self.reading = Load::start(|| Ok(share::files()));
+        }
+        ctx.request_repaint_after(FILES_EVERY);
+    }
+
+    fn add(&mut self, text: &str) {
+        match share::typed(text) {
+            Some(s) => self.get(s),
+            None => {
+                self.page.clear();
+                self.problem = "That is no build code, no link and no build file.".into();
+            }
         }
     }
 
-    fn save(&mut self, code: String, builds: &mut Vec<SavedBuild>, chosen: &mut usize) {
-        if let Some(i) = builds.iter().position(|b| b.code == code) {
+    fn get(&mut self, s: Source) {
+        self.problem.clear();
+        self.page = if let Source::Page(url) = &s { url.clone() } else { String::new() };
+        self.load = Load::start(move || share::fetch(s));
+    }
+
+    fn save(&mut self, found: Found, builds: &mut Vec<SavedBuild>, chosen: &mut usize) {
+        if let Some(i) = builds.iter().position(|b| b.code == found.code) {
             *chosen = i;
         } else {
-            match pob::parse(&code) {
+            match pob::parse(&found.code) {
                 Ok(b) => {
                     let who = if b.ascendancy.is_empty() { &b.class } else { &b.ascendancy };
-                    let name = free_name(&format!("{who} {}", b.level), builds);
-                    builds.insert(0, SavedBuild { name, code, plan: None });
+                    let name = if found.name.is_empty() { format!("{who} {}", b.level) } else { found.name };
+                    builds.insert(0, SavedBuild { name: free_name(&name, builds), code: found.code, plan: None });
                     *chosen = 0;
-                    self.shown = None;
                 }
                 Err(e) => return self.problem = e,
             }
         }
+        self.shown = None;
+        self.page.clear();
         self.input.clear();
         self.offer = None;
     }
@@ -149,6 +188,9 @@ impl BuildTool {
 
     fn show(&mut self, ui: &mut Ui, hub: &mut Hub, builds: &mut Vec<SavedBuild>, chosen: &mut usize, pins: bool) {
         *chosen = (*chosen).min(builds.len().saturating_sub(1));
+        if !pins {
+            self.look_for_files(ui.ctx());
+        }
         if pins {
             if !builds.is_empty() {
                 self.build(ui, hub, builds, *chosen, true);
@@ -179,9 +221,9 @@ impl BuildTool {
         ui.label("Keep builds here and look at their tree, gear and gems while you play.");
         ui.add_space(10.0);
         theme::heading(ui, "Add a build");
-        ui.label(theme::dim("Copy a build code from Path of Building, or the link of a build on pobb.in, poe.ninja, Maxroll, pob.codes or poe2db."));
+        ui.label(theme::dim("Copy the link of a build on Mobalytics, Maxroll, pobb.in, poe.ninja, pob.codes, poe2db or another website, or a code from Path of Building. Build files for the game (.build) work too: download one and it shows up here."));
         ui.add_space(4.0);
-        self.entry(ui, builds, chosen);
+        self.entry(ui, hub, builds);
         ui.add_space(18.0);
         theme::heading(ui, "Plan a passive tree");
         ui.label(theme::dim("Start with a class:"));
@@ -214,12 +256,20 @@ impl BuildTool {
     }
 
     /// The field for a code or link, and what came of it.
-    fn entry(&mut self, ui: &mut Ui, builds: &mut Vec<SavedBuild>, chosen: &mut usize) {
-        if let Some(o) = self.offer.clone().filter(|o| !builds.iter().any(|b| b.code == *o)) {
+    fn entry(&mut self, ui: &mut Ui, hub: &mut Hub, builds: &[SavedBuild]) {
+        let busy = self.load.is_busy();
+        if let Some(o) = self.offer.clone().filter(|o| !busy && !builds.iter().any(|b| b.code == *o)) {
             if theme::main_button(ui, "Add the copied build").clicked() {
-                self.add(&o, builds, chosen);
+                self.add(&o);
                 self.offer = None;
             }
+            ui.add_space(4.0);
+        }
+        if let Some(f) = self.files.iter().find(|f| !busy && f.is_new() && !self.added.contains(&f.path)).cloned() {
+            if theme::main_button(ui, "Add the new build file").on_hover_text(f.path.display().to_string()).clicked() {
+                self.add_file(&f);
+            }
+            ui.add(egui::Label::new(theme::small(&f.name)).truncate());
             ui.add_space(4.0);
         }
         ui.horizontal(|ui| {
@@ -227,26 +277,45 @@ impl BuildTool {
             let r = theme::field(ui, &mut self.input, "Code or link", w);
             theme::name(&r, "Code or link");
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Add").clicked() || enter) && !self.input.trim().is_empty() {
-                let text = std::mem::take(&mut self.input);
-                self.add(&text, builds, chosen);
-                if !self.problem.is_empty() {
-                    self.input = text;
-                }
+            if (ui.button("Add").clicked() || enter) && !busy && !self.input.trim().is_empty() {
+                let text = self.input.clone();
+                self.add(&text);
             }
         });
-        if self.load.is_busy() {
+        if !self.files.is_empty() {
+            ui.menu_button(format!("Build files ({})", self.files.len()), |ui| {
+                ui.set_max_width(380.0);
+                ui.label(theme::small("Files for the Build Planner of the game, from your downloads and from the game."));
+                ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    for f in self.files.clone() {
+                        if ui.add(egui::Button::new(&f.name).truncate()).on_hover_text(f.path.display().to_string()).clicked() {
+                            self.add_file(&f);
+                            ui.close();
+                        }
+                    }
+                });
+            });
+        }
+        if busy {
             theme::spinner(ui, "Loading the build");
         }
         if !self.problem.is_empty() {
             ui.label(RichText::new(&self.problem).color(EMBER).size(14.5));
+            if !self.page.is_empty() && ui.button("Open the page").clicked() {
+                hub.act.push(Action::Web(self.page.clone()));
+            }
         }
+    }
+
+    fn add_file(&mut self, f: &Local) {
+        self.added.insert(f.path.clone());
+        self.get(Source::File(f.path.clone()));
     }
 
     /// The saved builds.
     fn list(&mut self, ui: &mut Ui, hub: &mut Hub, builds: &mut Vec<SavedBuild>, chosen: &mut usize) {
         ui.spacing_mut().item_spacing.y = 4.0;
-        self.entry(ui, builds, chosen);
+        self.entry(ui, hub, builds);
         ui.menu_button("New passive tree", |ui| {
             ui.set_max_width(230.0);
             if self.classes(ui, builds, chosen) {
@@ -322,6 +391,7 @@ impl BuildTool {
         if self.shown != Some(i) {
             self.shown = Some(i);
             self.tree = if b.plan.is_some() { read.trees.len() } else { read.tree };
+            (self.worn, self.cast) = (read.worn, read.cast);
             self.view.reset();
         }
         let only_tree = b.code.is_empty();
@@ -357,12 +427,33 @@ impl BuildTool {
             if !only_tree {
                 let top = ui.cursor().min.y;
                 theme::tabs(ui, &mut self.tab, &[(Tab::Tree, "Tree"), (Tab::Gear, "Gear"), (Tab::Skills, "Skills"), (Tab::Stats, "Stats"), (Tab::Notes, "Notes")]);
-                if self.tab == Tab::Tree && read.trees.len() + usize::from(b.plan.is_some()) > 1 {
-                    let room = Rect::from_min_max(pos2(ui.min_rect().min.x + 290.0, top), pos2(ui.max_rect().max.x, top + 28.0));
-                    ui.scope_builder(UiBuilder::new().max_rect(room).layout(Layout::right_to_left(Align::Center)), |ui| {
-                        which_tree(ui, read, &mut self.tree, &mut b.plan);
-                    });
-                }
+                let room = Rect::from_min_max(pos2(ui.min_rect().min.x + 290.0, top), pos2(ui.max_rect().max.x, top + 28.0));
+                ui.scope_builder(UiBuilder::new().max_rect(room).layout(Layout::right_to_left(Align::Center)), |ui| {
+                    let trees = || read.trees.iter().map(|t| &t.0);
+                    let before = (self.tree, self.worn, self.cast);
+                    let title = match self.tab {
+                        Tab::Tree if read.trees.len() + usize::from(b.plan.is_some()) > 1 => {
+                            which_tree(ui, read, &mut self.tree, &mut b.plan);
+                            trees().nth(self.tree)
+                        }
+                        Tab::Gear => which_set(ui, &read.gear, &mut self.worn),
+                        Tab::Skills => which_set(ui, &read.skills, &mut self.cast),
+                        _ => None,
+                    };
+                    // The other parts follow to the same stage of the build.
+                    if let Some(t) = title.filter(|_| before != (self.tree, self.worn, self.cast)) {
+                        let follow = |now: &mut usize, to: Option<usize>| *now = to.unwrap_or(*now);
+                        if self.tab != Tab::Tree && b.plan.is_none() {
+                            follow(&mut self.tree, pob::kin(trees(), t));
+                        }
+                        if self.tab != Tab::Gear {
+                            follow(&mut self.worn, pob::kin(read.gear.iter().map(|g| &g.0), t));
+                        }
+                        if self.tab != Tab::Skills {
+                            follow(&mut self.cast, pob::kin(read.skills.iter().map(|g| &g.0), t));
+                        }
+                    }
+                });
                 ui.add_space(5.0);
             } else {
                 ui.add_space(2.0);
@@ -386,8 +477,8 @@ impl BuildTool {
                     self.tree = n;
                 }
             }
-            Tab::Gear => gear(ui, hub, &read.gear),
-            Tab::Skills => skills(ui, hub, read),
+            Tab::Gear => gear(ui, hub, read.gear.get(self.worn).map_or(&[], |g| &g.1)),
+            Tab::Skills => skills(ui, hub, read.skills.get(self.cast).map_or(&[], |g| &g.1)),
             Tab::Stats => stats(ui, read),
             Tab::Notes => {
                 let text = if read.notes.is_empty() { theme::dim("This build has no notes.") } else { RichText::new(&read.notes) };
@@ -412,8 +503,20 @@ fn which_tree(ui: &mut Ui, read: &Build, tree: &mut usize, plan: &mut Option<Pla
     });
 }
 
+/// Switches between the sets of a build, if it has several. Returns the title of the shown one.
+fn which_set<'a, T>(ui: &mut Ui, sets: &'a [(String, T)], now: &mut usize) -> Option<&'a String> {
+    if sets.len() > 1 {
+        ComboBox::from_id_salt("sets").selected_text(sets.get(*now).map_or("", |s| s.0.as_str())).width(180.0).truncate().show_ui(ui, |ui| {
+            for (k, s) in sets.iter().enumerate() {
+                ui.selectable_value(now, k, &s.0);
+            }
+        });
+    }
+    sets.get(*now).map(|s| &s.0)
+}
+
 /// The level that a character needs at least for a plan.
-fn level(p: &Plan, known: u32) -> u32 {
+pub fn level(p: &Plan, known: u32) -> u32 {
     let used = p.points().used.saturating_sub(crate::tree::SET_POINTS) as u32 + 1;
     used.clamp(1, 100).max(known)
 }
@@ -494,12 +597,12 @@ fn gear(ui: &mut Ui, hub: &mut Hub, all: &[Gear]) {
     });
 }
 
-fn skills(ui: &mut Ui, hub: &mut Hub, b: &Build) {
-    if b.skills.is_empty() {
+fn skills(ui: &mut Ui, hub: &mut Hub, all: &[Group]) {
+    if all.is_empty() {
         ui.label(theme::dim("This build has no skills."));
         return;
     }
-    columns(ui, "skills", &b.skills, 300.0, 18.0, |ui, g| {
+    columns(ui, "skills", all, 300.0, 18.0, |ui, g| {
         ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
         if !g.on {
             ui.set_opacity(0.55);
@@ -512,15 +615,29 @@ fn skills(ui: &mut Ui, hub: &mut Hub, b: &Build) {
                 if r.clicked() || r.middle_clicked() {
                     open(hub, &m.name, r.middle_clicked());
                 }
-                let quality = if m.quality > 0 { format!(", quality {}", m.quality) } else { String::new() };
-                let off = if m.on && g.on { "" } else { ", off" };
-                ui.label(theme::small(format!("level {}{quality}{off}", m.level)));
+                let mut about = Vec::new();
+                if m.level > 0 {
+                    about.push(format!("level {}", m.level));
+                }
+                if m.quality > 0 {
+                    about.push(format!("quality {}", m.quality));
+                }
+                if !m.on || !g.on {
+                    about.push("off".into());
+                }
+                ui.label(theme::small(about.join(", ")));
             });
+            if !m.note.is_empty() && !m.note.starts_with("Level ") {
+                ui.label(theme::small(&m.note));
+            }
         }
         if g.gems.iter().any(|m| m.support) {
             ui.horizontal_wrapped(|ui| {
                 for m in g.gems.iter().filter(|m| m.support) {
-                    let r = theme::chip(ui, false, &m.name);
+                    let mut r = theme::chip(ui, false, &m.name);
+                    if !m.note.is_empty() {
+                        r = r.on_hover_text(&m.note);
+                    }
                     if r.clicked() || r.middle_clicked() {
                         open(hub, &m.name, r.middle_clicked());
                     }
