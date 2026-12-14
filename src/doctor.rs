@@ -168,7 +168,7 @@ fn game_files(cfg: &Config) -> Check {
         Some(d) if d.join("logs/Client.txt").is_file() => check("Game", Pass, format!("{} (with log file)", d.display()), ""),
         Some(d) => check("Game", Pass, format!("{} (no log file yet; it appears after the first start)", d.display()), ""),
         None if !cfg.game_dir.is_empty() => check("Game", Warn, format!("the folder {} does not exist", cfg.game_dir), "Correct game_dir in ~/.config/wraelay/config.json or in Settings."),
-        None => check("Game", Warn, "Path of Exile 2 was not found in the Steam libraries", "Only the campaign window needs it. Set game_dir in ~/.config/wraelay/config.json if the game is somewhere else."),
+        None => check("Game", Warn, "Path of Exile 2 was not found in the Steam libraries", "Campaign, Maps, Trade and the passives in the Build window need it. Set game_dir in ~/.config/wraelay/config.json if the game is somewhere else."),
     }
 }
 

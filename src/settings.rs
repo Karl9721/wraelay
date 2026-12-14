@@ -138,7 +138,7 @@ fn general(ui: &mut Ui, hub: &mut Hub, cfg: &mut Config, found: &Found, update: 
     });
     ui.label(match &found.game {
         Some(p) => theme::small(format!("In use: {}", p.display())),
-        None => theme::small("Not found. The campaign window then cannot follow your character."),
+        None => theme::small("Not found. Campaign, Maps and Trade then cannot follow your character."),
     });
     ui.add_space(6.0);
     let restart = updates(ui, hub, cfg, update);
