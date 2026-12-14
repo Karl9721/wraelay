@@ -1,16 +1,18 @@
 //! Item check: shows a copied item and looks up what similar items cost.
 
 use crate::{
+    config::Verdict,
     hub::{Action, Hub},
     item::{self, Item, Origin},
     net::Load,
     poe2db::Kind,
     prices::amount,
     reader, sys,
-    theme::{self, ASH, BONE, MOSS, SLATE},
+    theme::{self, ASH, BONE, CANDLE, EMBER, MOSS, SLATE},
     trade::{self, Found, Line, Options, Stats},
 };
 use egui::{Align, Align2, Color32, Layout, Rect, RichText, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
+use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct ItemTool {
@@ -106,7 +108,7 @@ impl ItemTool {
         self.found = Load::start(move || trade::search(&l, &q));
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub) {
+    pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, marks: &mut BTreeMap<String, Verdict>) {
         let Some(it) = &self.item else {
             ui.add_space(8.0);
             ui.label("Point at an item in the game and press Ctrl+C, then open the overlay.");
@@ -120,6 +122,7 @@ impl ItemTool {
         if all.width() < 640.0 {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 card(ui, &it);
+                judge(ui, &it, marks);
                 self.conditions(ui, hub, &it);
                 self.prices(ui, hub, &it);
             });
@@ -133,6 +136,7 @@ impl ItemTool {
         };
         column("left", Rect::from_min_max(all.min, pos2(x - 10.0, all.max.y)), &mut |ui| {
             card(ui, &it);
+            judge(ui, &it, marks);
             self.conditions(ui, hub, &it);
         });
         column("right", Rect::from_min_max(pos2(x + 8.0, all.min.y), all.max), &mut |ui| self.prices(ui, hub, &it));
@@ -346,6 +350,60 @@ fn card(ui: &mut Ui, it: &Item) {
     let p = ui.painter();
     let cut = theme::cut_corners(r, 8.0);
     p.set(back, egui::Shape::convex_polygon(cut, Color32::from_rgb(0x15, 0x17, 0x19), theme::stroke(1.0, color.gamma_multiply(0.7))));
+}
+
+/// Waystones and tablets: what the player has marked as good or dangerous before. A click on a
+/// modifier changes its mark, and the mark stays for all others that have it.
+fn judge(ui: &mut Ui, it: &Item, marks: &mut BTreeMap<String, Verdict>) {
+    if !is_for_maps(it) || it.mods.is_empty() {
+        return;
+    }
+    let of = |marks: &BTreeMap<String, Verdict>, v| it.mods.iter().filter(|m| marks.get(&m.key()) == Some(&v)).count();
+    let (deadly, careful) = (of(marks, Verdict::Deadly), of(marks, Verdict::Careful));
+    ui.add_space(6.0);
+    let (text, color) = match (deadly, careful) {
+        (0, 0) if it.mods.iter().all(|m| !marks.contains_key(&m.key())) => ("Click a modifier to mark it as good, careful or deadly".to_string(), ASH),
+        (0, 0) => ("Nothing dangerous that you marked".to_string(), MOSS),
+        (0, n) => (format!("Careful: {n} of {} modifiers", it.mods.len()), CANDLE),
+        (n, _) => (format!("Deadly: {n} of {} modifiers", it.mods.len()), EMBER),
+    };
+    ui.label(RichText::new(text).font(theme::medium(17.0)).color(color));
+    for (i, m) in it.mods.iter().enumerate() {
+        let key = m.key();
+        let now = marks.get(&key).copied();
+        let (word, color) = match now {
+            None => ("", BONE),
+            Some(Verdict::Good) => ("good", MOSS),
+            Some(Verdict::Careful) => ("careful", CANDLE),
+            Some(Verdict::Deadly) => ("deadly", EMBER),
+        };
+        let w = ui.available_width();
+        let g = ui.painter().layout(m.short(), theme::body(16.0), color, w - 90.0);
+        let (r, resp) = ui.allocate_exact_size(vec2(w, g.size().y + 8.0), Sense::click());
+        let resp = resp.on_hover_text("Click to change the mark");
+        theme::name(&resp, &format!("{} {i}", m.short()));
+        if resp.hovered() {
+            theme::rect(ui.painter(), r, SLATE);
+        }
+        if now.is_some() {
+            theme::rect(ui.painter(), Rect::from_min_size(r.min, vec2(3.0, r.height())), color);
+        }
+        ui.painter().galley(pos2(r.min.x + 12.0, r.center().y - g.size().y / 2.0), g, color);
+        ui.painter().text(pos2(r.max.x - 8.0, r.center().y), Align2::RIGHT_CENTER, word, theme::body(15.0), color);
+        if resp.clicked() {
+            match now {
+                None => marks.insert(key, Verdict::Deadly),
+                Some(Verdict::Deadly) => marks.insert(key, Verdict::Careful),
+                Some(Verdict::Careful) => marks.insert(key, Verdict::Good),
+                Some(Verdict::Good) => marks.remove(&key),
+            };
+        }
+    }
+    ui.add_space(6.0);
+}
+
+fn is_for_maps(it: &Item) -> bool {
+    matches!(it.class.as_str(), "Waystones" | "Tablet" | "Tablets")
 }
 
 /// One condition. Returns true if Enter was pressed in its field.

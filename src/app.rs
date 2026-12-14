@@ -14,6 +14,7 @@ use crate::{
     pobfiles::{self, Install, Phase, Wish},
     reader,
     regex::RegexTool,
+    runs::Runs,
     settings::Settings as SettingsTool,
     sys,
     theme::{self, ASH, BASALT, BONE, CANDLE, SEAM, icon, solid},
@@ -32,6 +33,8 @@ pub enum Tool {
     Item,
     Exchange,
     Campaign,
+    Maps,
+    Trade,
     Regex,
     Notes,
     Web,
@@ -41,8 +44,8 @@ pub enum Tool {
 use Tool::*;
 
 impl Tool {
-    /// Order on the dock: four on each side of the search node.
-    pub const ALL: [Tool; 8] = [Build, Item, Exchange, Campaign, Regex, Notes, Web, Settings];
+    /// Order on the dock: five on each side of the search node.
+    pub const ALL: [Tool; 10] = [Build, Item, Exchange, Campaign, Maps, Trade, Regex, Notes, Web, Settings];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -50,6 +53,8 @@ impl Tool {
             Item => "item",
             Exchange => "exchange",
             Campaign => "campaign",
+            Maps => "maps",
+            Trade => "trade",
             Regex => "regex",
             Notes => "notes",
             Web => "web",
@@ -63,6 +68,8 @@ impl Tool {
             Item => "Item check",
             Exchange => "Exchange",
             Campaign => "Campaign",
+            Maps => "Maps",
+            Trade => "Trade",
             Regex => "Regex",
             Notes => "Notes",
             Web => "Web",
@@ -76,6 +83,8 @@ impl Tool {
             Item => (icon::SWORD, solid::SWORD),
             Exchange => (icon::COINS, solid::COINS),
             Campaign => (icon::MAP_TRIFOLD, solid::MAP_TRIFOLD),
+            Maps => (icon::SKULL, solid::SKULL),
+            Trade => (icon::CHAT_CIRCLE_TEXT, solid::CHAT_CIRCLE_TEXT),
             Regex => (icon::ASTERISK, solid::ASTERISK),
             Notes => (icon::NOTE_PENCIL, solid::NOTE_PENCIL),
             Web => (icon::GLOBE, solid::GLOBE),
@@ -94,6 +103,8 @@ impl Tool {
             Item => (0.1, 0.3, vec2(760.0, 600.0)),
             Exchange => (0.9, 0.25, vec2(460.0, 620.0)),
             Campaign => (0.97, 0.6, vec2(430.0, 600.0)),
+            Maps => (0.03, 0.8, vec2(430.0, 460.0)),
+            Trade => (0.97, 0.1, vec2(440.0, 460.0)),
             Regex => (0.2, 0.7, vec2(620.0, 640.0)),
             Notes => (0.85, 0.85, vec2(400.0, 460.0)),
             Web => (0.5, 0.6, vec2(460.0, 420.0)),
@@ -121,6 +132,7 @@ pub struct App {
     item: ItemTool,
     market: Market,
     campaign: CampaignTool,
+    runs: Runs,
     /// The folder that `campaign` looked in.
     game_dir: String,
     regex: RegexTool,
@@ -184,6 +196,7 @@ impl App {
             item: ItemTool::default(),
             market: Market::default(),
             campaign: CampaignTool::default(),
+            runs: Runs::default(),
             game_dir: store.cfg.game_dir.clone(),
             store,
             regex: RegexTool::default(),
@@ -342,6 +355,7 @@ impl App {
         if self.game_dir != self.store.cfg.game_dir {
             self.game_dir.clone_from(&self.store.cfg.game_dir);
             self.campaign.forget();
+            self.runs.forget();
             self.build.forget();
         }
         for name in notes::ring(&mut self.store.state.timers) {
@@ -359,6 +373,10 @@ impl App {
         if self.visible(Build) {
             let dir = &self.store.cfg.game_dir;
             any |= self.build.follow(|| game::dir(dir), &self.store.state.passives_after);
+        }
+        if self.visible(Maps) || self.visible(Trade) {
+            let (dir, clock) = (&self.store.cfg.game_dir, self.visible(Maps));
+            any |= self.runs.follow(|| game::dir(dir), clock);
         }
         any |= self.tend_files();
         any |= self.tend_guests();
@@ -504,11 +522,12 @@ impl App {
         let notice = self.notice.as_ref().map(|(_, t)| t.saturating_duration_since(Instant::now()));
         let rest = self.guests.iter().filter_map(Guest::rest_in).min();
         let log = self.visible(Campaign).then(|| self.campaign.look_in());
+        let runs = (self.visible(Maps) || self.visible(Trade)).then(|| self.runs.look_in());
         let passives = self.visible(Build).then(|| self.build.look_in());
         let timer = notes::next(&self.store.state.timers, self.visible(Notes));
         let rung = self.rung.iter().map(|(_, t)| t.saturating_duration_since(Instant::now())).min();
         let update = self.update.next_wake(self.store.cfg.auto_update);
-        [notice, rest, log, passives, timer, rung, update].into_iter().flatten().min()
+        [notice, rest, log, runs, passives, timer, rung, update].into_iter().flatten().min()
     }
 
     /// The game scales its interface with the height of the screen, so the overlay does too,
@@ -860,11 +879,11 @@ impl App {
     /// The dock is a path on the passive tree: the search node is the start, and opening a
     /// tool lights the way to it.
     fn dock(&mut self, ctx: &Context) {
-        let step = ((self.screen.width() - 160.0) / 8.0).min(104.0);
+        let step = ((self.screen.width() - 160.0) / 10.0).min(104.0);
         let y = self.screen.max.y - 74.0;
         let mid = self.screen.center().x;
         let slot = |k: i32| pos2(mid + k as f32 * step, y);
-        let area = Rect::from_center_size(pos2(mid, y + 8.0), vec2(step * 9.0, 110.0));
+        let area = Rect::from_center_size(pos2(mid, y + 8.0), vec2(step * 11.0, 110.0));
         let back = ctx.layer_painter(egui::LayerId::background());
         let shade = Rect::from_min_max(pos2(self.screen.min.x, y - 90.0), self.screen.max);
         theme::fade(&back, shade, Color32::TRANSPARENT, Color32::from_black_alpha(200));
@@ -876,14 +895,14 @@ impl App {
             let mut reach = [0f32; 2];
             for (i, t) in Tool::ALL.into_iter().enumerate() {
                 if self.win(t.key()).open {
-                    let (side, d) = if i < 4 { (0, 4 - i) } else { (1, i - 3) };
+                    let (side, d) = if i < 5 { (0, 5 - i) } else { (1, i - 4) };
                     reach[side] = reach[side].max(d as f32);
                 }
             }
             for side in 0..2 {
                 let dir = if side == 0 { -1.0 } else { 1.0 };
                 let lit = ctx.animate_value_with_time(Id::new(("dock-light", side)), reach[side], if self.store.cfg.animations { 0.22 } else { 0.0 });
-                for k in 0..4 {
+                for k in 0..5 {
                     let (r0, r1) = (if k == 0 { 31.0 } else { 23.0 }, 23.0);
                     let x0 = mid + dir * (k as f32 * step + r0);
                     let x1 = mid + dir * ((k + 1) as f32 * step - r1);
@@ -900,7 +919,7 @@ impl App {
                 self.focus_search = true;
             }
             for (i, t) in Tool::ALL.into_iter().enumerate() {
-                let k = if i < 4 { i as i32 - 4 } else { i as i32 - 3 };
+                let k = if i < 5 { i as i32 - 5 } else { i as i32 - 4 };
                 let on = self.win(t.key()).open;
                 let (off_icon, on_icon) = t.icons();
                 if node(ui, slot(k), 21.0, off_icon, on_icon, t.label(), on).clicked() {
@@ -923,9 +942,11 @@ impl App {
             let mut win = self.win(t.key()).clone();
             let look = WindowLook { title: t.label(), home: Rect::from_min_size(at, size), min: vec2(300.0, 220.0), pins, opacity: self.store.cfg.pin_opacity, room, bare: false };
             window(ctx, Id::new(t.key()), &mut win, look, |ui| match t {
-                Item => self.item.ui(ui, &mut self.hub),
+                Item => self.item.ui(ui, &mut self.hub, &mut self.store.state.map_mods),
                 Exchange => self.market.ui(ui, &mut self.hub, pins),
                 Campaign => self.campaign.ui(ui, &mut self.hub, &mut self.store.state.campaign, &mut self.store.state.story, pins),
+                Maps => self.runs.maps_ui(ui, pins),
+                Trade => self.runs.trade_ui(ui, &mut self.hub, pins),
                 Regex => self.regex.ui(ui, &mut self.hub, &mut self.store.state.regex, pins),
                 Notes => self.notes.ui(ui, &mut self.store.state, pins),
                 Web => self.web.ui(ui, &mut self.hub, &mut self.store.cfg),

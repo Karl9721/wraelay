@@ -15,6 +15,8 @@ What is in it:
 | Item check | Reads an item that you copied in the game and finds what similar ones cost on the official trade site |
 | Exchange | Prices of currency and unique items from [poe.ninja](https://poe.ninja/poe2), and a calculator |
 | Campaign | Shows which boss or area comes next in the story, and a checklist of all permanent bonuses. It follows your character through the areas |
+| Maps | Counts the maps of this session, with the time, deaths and levels |
+| Trade | Shows what buyers write to you and where the item lies, and copies the answer |
 | Regex | Makes search strings for waystones, tablets and gear that you paste into the stash search |
 | Notes | Notes and timers. Like every window, it can stay visible above the game |
 | Web | Any website above the game, in a browser of your own with its own profile |
@@ -60,12 +62,12 @@ is short.
 
 ## Installation
 
-1. Download `wraelay-1.2.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
+1. Download `wraelay-1.3.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
    it, anywhere:
 
    ```sh
-   tar -xf wraelay-1.2.0-linux-x86_64.tar.xz
-   cd wraelay-1.2.0-linux-x86_64
+   tar -xf wraelay-1.3.0-linux-x86_64.tar.xz
+   cd wraelay-1.3.0-linux-x86_64
    ```
 
 2. Run the installer inside your desktop session, as your normal user and without `sudo`:
@@ -188,7 +190,7 @@ Steps, each with its check:
 
    | Command | Expected |
    | --- | --- |
-   | `~/.local/bin/wraelay version` | `wraelay 1.2.0`, or newer |
+   | `~/.local/bin/wraelay version` | `wraelay 1.3.0`, or newer |
    | `niri validate`, only on niri | `config is valid` |
    | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass`. On other desktops than niri and GNOME `Key` stays `warn` |
    | `~/.local/bin/wraelay show; sleep 1; ~/.local/bin/wraelay status` | `running (process …, … MB), open` |
@@ -297,6 +299,10 @@ of the overlay remembers it.
 The trade site allows only a few searches per minute. If you ask too fast, the overlay says how long to
 wait and does not ask before that.
 
+**Waystones and tablets.** Click a modifier in the list above the search to mark it: once for deadly, again for
+careful, again for good, and once more to remove the mark. The marks are kept for every other waystone and
+tablet with the same modifier, so the next one says at once whether it is dangerous for your build.
+
 ### Exchange
 
 Prices come from poe.ninja and are at most an hour old. Click a row to use it in the calculator, which
@@ -318,6 +324,20 @@ Below that are the permanent bonuses: passive points, spirit, resistances and so
 of them into its log when you get them, and then they are ticked by themselves. Click the others, and
 click again to take a tick away. The bonus of the area that you are in is marked, and the window warns when an area is too low for full
 experience. "New character" clears both lists.
+
+### Maps
+
+Counts the maps since the game was started: how long each one took, how often you died in it, and the levels
+that you gained. Time in town and in your hideout does not count, and coming back to the same map goes on
+with it. Pin the window to see the clock of the current map while you play.
+
+### Trade
+
+Lists the messages that other players send to you. When somebody uses the text of the trade site, it shows the
+item, the price and the place in your stash. "Invite", "Trade", "Thanks", "Sold" and "Remove" copy the command or
+the answer. Press Enter in the game, then Ctrl+V and Enter. The overlay never types anything into the game. Pin
+the window to see new messages while you play. Offers with instant buyout are sold without a message, so they
+do not appear here.
 
 ### Regex
 
@@ -378,7 +398,7 @@ wraelay doctor [--json]  check whether this computer has everything
 wraelay version
 ```
 
-Tools: `build`, `item`, `exchange`, `campaign`, `regex`, `notes`, `web`, `settings`.
+Tools: `build`, `item`, `exchange`, `campaign`, `maps`, `trade`, `regex`, `notes`, `web`, `settings`.
 
 So a tool can have its own key. On niri, add it to the `binds` section of your configuration:
 
@@ -560,7 +580,7 @@ passes everything on to the compositor, but turns its window into another surfac
 | `share.rs`, `sheet.rs`, `names.rs` | builds from websites and files |
 | `pobfiles.rs` | downloads the files of Path of Building |
 | `item.rs`, `check.rs`, `trade.rs` | item text, item check, trade site |
-| `prices.rs`, `market.rs`, `campaign.rs`, `route.rs`, `game.rs`, `regex.rs`, `notes.rs`, `web.rs` | the other tools |
+| `prices.rs`, `market.rs`, `campaign.rs`, `route.rs`, `game.rs`, `runs.rs`, `regex.rs`, `notes.rs`, `web.rs` | the other tools |
 | `embed.rs`, `guest.rs` | programs inside the overlay |
 | `config.rs`, `settings.rs`, `doctor.rs`, `install.rs`, `update.rs`, `niri.rs`, `gnome.rs`, `net.rs`, `sys.rs` | settings, checks, installer, updates, network |
 

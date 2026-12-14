@@ -143,16 +143,26 @@ pub fn span(seconds: u64) -> String {
     }
 }
 
+/// The local time, counted like Unix time. The log of the game has local times too.
+pub fn local_now() -> u64 {
+    let now = unix_now();
+    now.saturating_add_signed(i64::from(local(now).tm_gmtoff))
+}
+
 /// Local wall-clock time as `14:05`.
 pub fn clock() -> String {
-    let t = unix_now() as _;
+    let tm = local(unix_now());
+    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+}
+
+fn local(now: u64) -> libc::tm {
+    let t = now as _;
     // SAFETY: `tm` is plain data and `localtime_r` fills it in.
-    let tm = unsafe {
+    unsafe {
         let mut tm: libc::tm = std::mem::zeroed();
         libc::localtime_r(&t, &mut tm);
         tm
-    };
-    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+    }
 }
 
 /// Finds a program in `PATH`, or checks an absolute path.

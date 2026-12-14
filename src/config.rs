@@ -84,6 +84,15 @@ pub struct Win {
     pub rect: Option<[f32; 4]>,
 }
 
+/// What the player thinks of a modifier on a waystone or tablet.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    Good,
+    Careful,
+    Deadly,
+}
+
 /// A search string for the game.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
@@ -127,6 +136,8 @@ pub struct State {
     /// Passives that the log has up to this time belong to an older character.
     pub passives_after: String,
     pub regex: Vec<Saved>,
+    /// Modifiers of waystones and tablets, as the player judges them.
+    pub map_mods: BTreeMap<String, Verdict>,
     /// Size of the screen in logical pixels when the overlay was last open.
     pub screen: Option<[f32; 2]>,
     /// The files of Path of Building are wanted but not complete yet.

@@ -140,7 +140,7 @@ impl Log {
         lines.lines().filter(|l| self.line(l)).count() > 0
     }
 
-    fn line(&mut self, l: &str) -> bool {
+    pub fn line(&mut self, l: &str) -> bool {
         // `[DEBUG Client 1] Generating level 12 area "G1_13_1" with seed 1`
         if let Some(r) = l.split("] Generating level ").nth(1) {
             let mut q = r.split('"');
@@ -179,7 +179,7 @@ impl Log {
 }
 
 /// The line was written when the game started, or before somebody chose a character.
-fn is_login(l: &str) -> bool {
+pub fn is_login(l: &str) -> bool {
     match l.split_once("] ") {
         None => l.trim_end().ends_with("***** LOG FILE OPENING *****"),
         Some((_, text)) => text.starts_with("***** LOG FILE OPENING") || text.strip_prefix("Connected to ").is_some_and(|s| s.split(' ').next().is_some_and(|s| s.contains(".login."))),
@@ -216,22 +216,22 @@ struct Step {
 }
 
 /// Reads the whole log file once and after that what is added to it.
-struct Tail {
+pub struct Tail {
     path: PathBuf,
     at: u64,
     rest: Vec<u8>,
     /// There was more than fits into one turn.
-    behind: bool,
+    pub behind: bool,
 }
 
 impl Tail {
-    fn open(game: &Path) -> Tail {
+    pub fn open(game: &Path) -> Tail {
         Tail { path: game.join("logs/Client.txt"), at: 0, rest: Vec::new(), behind: true }
     }
 
     /// The next complete lines, a large file in several turns. The first value is true if the
     /// file was emptied, so that everything known from it is gone.
-    fn lines(&mut self) -> (bool, Vec<u8>) {
+    pub fn lines(&mut self) -> (bool, Vec<u8>) {
         const TURN: u64 = 16 << 20;
         let size = std::fs::metadata(&self.path).map_or(0, |m| m.len());
         let emptied = size < self.at;
@@ -258,7 +258,7 @@ impl Tail {
 }
 
 /// The lines that are text.
-fn each(lines: &[u8]) -> impl Iterator<Item = &str> {
+pub fn each(lines: &[u8]) -> impl Iterator<Item = &str> {
     lines.split(|b| *b == b'\n').filter_map(|l| std::str::from_utf8(l).ok())
 }
 

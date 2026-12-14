@@ -29,6 +29,7 @@ mod raster;
 mod reader;
 mod regex;
 mod route;
+mod runs;
 mod screen;
 mod settings;
 mod share;
@@ -71,7 +72,7 @@ Wraelay, an overlay for Path of Exile 2
   wraelay doctor [--json]  check whether this computer has everything
   wraelay version
 
-Tools: build, item, exchange, campaign, regex, notes, web, settings
+Tools: build, item, exchange, campaign, maps, trade, regex, notes, web, settings
 The first command that shows something starts the overlay in the background.
 Inside the overlay, Escape closes it.
 ";

@@ -196,7 +196,7 @@ fn read_mods(lines: &[&str], out: &mut Vec<Mod>) -> bool {
 }
 
 /// Words that appear in modifiers without numbers.
-const KNOWN_WORDS: &[&str] = &["Damage", "Skill", "Enem", "Life", "Mana", "Hit", "Cannot", "cannot", "You ", "Your ", "Charge", "Flask", "Minion", "Rune"];
+const KNOWN_WORDS: &[&str] = &["Damage", "Skill", "Enem", "Life", "Mana", "Hit", "Cannot", "cannot", "You ", "Your ", "Charge", "Flask", "Minion", "Rune", "Monsters ", "Players ", "Area "];
 
 /// `{ Prefix Modifier "Tyrannical" (Tier: 1) — Damage, Physical }`
 fn read_head(l: &str) -> (Origin, String, String, Option<u32>) {
@@ -375,6 +375,15 @@ mod tests {
         assert!(i.mods.is_empty(), "{:?}", i.mods);
         assert!(parse("hello\nworld").is_none() && parse("").is_none());
         assert!(!is_item("Item Class is a nice word"));
+    }
+
+    #[test]
+    fn waystone() {
+        let t = "Item Class: Waystones\nRarity: Rare\nHollow Journey\nWaystone (Tier 15)\n--------\nRevives Available: 2\nItem Rarity: +20% (augmented)\n--------\nItem Level: 79\n--------\nMonsters are Armoured\nArea has patches of Chilled Ground\n--------\nCan be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.\n";
+        let i = parse(t).unwrap();
+        assert_eq!(i.mods.iter().map(Mod::key).collect::<Vec<_>>(), ["Monsters are Armoured", "Area has patches of Chilled Ground"]);
+        let i = parse(&t.replace("Monsters are Armoured", "24% increased Monster Damage\n-9% maximum Player Resistances")).unwrap();
+        assert_eq!(i.mods.len(), 3);
     }
 
     #[test]

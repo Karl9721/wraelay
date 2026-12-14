@@ -117,7 +117,7 @@ pub fn next(timers: &[Countdown], visible: bool) -> Option<Duration> {
 }
 
 /// `4:05`, or `1:04:05` from one hour on.
-fn clock(s: u64) -> String {
+pub fn clock(s: u64) -> String {
     match s / 3600 {
         0 => format!("{}:{:02}", s / 60, s % 60),
         h => format!("{h}:{:02}:{:02}", s / 60 % 60, s % 60),
