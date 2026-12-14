@@ -103,6 +103,11 @@ impl Prices {
         EXCHANGE.iter().chain(&UNIQUE).map(|c| c.0)
     }
 
+    #[cfg(test)]
+    pub fn rates(exalted: f64, chaos: f64) -> Prices {
+        Prices { exalted, chaos, list: Vec::new(), by_name: HashMap::new() }
+    }
+
     /// Loads everything for a league. Categories that fail are left out.
     pub fn fetch(league: &str) -> Result<Prices, String> {
         let mut p = Prices { exalted: 0.0, chaos: 0.0, list: Vec::new(), by_name: HashMap::new() };

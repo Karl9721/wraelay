@@ -6,62 +6,68 @@ use crate::{
     item::{self, Item, Origin},
     net::Load,
     poe2db::Kind,
-    prices::amount,
+    prices::{Prices, amount},
     reader, sys,
     theme::{self, ASH, BONE, CANDLE, EMBER, MOSS, SLATE},
-    trade::{self, Found, Line, Options, Stats},
+    trade::{self, Found, Line, Offer, Options, Stats},
 };
 use egui::{Align, Align2, Color32, Layout, Rect, RichText, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-#[derive(Default)]
-pub struct ItemTool {
+/// So many items stay in the list of those that were checked before.
+const KEPT: usize = 8;
+/// From so many sellers on, the middle of their prices says something.
+const SELLERS: usize = 4;
+
+/// One copied item with everything that was chosen and found for it.
+struct Check {
     raw: String,
-    item: Option<Item>,
+    item: Item,
     /// Base type, which the name of a magic item contains.
     base: Option<String>,
-    stats: Load<Stats>,
     lines: Vec<Line>,
     needed: usize,
     only_base: bool,
     at_level: bool,
-    in_person: bool,
     /// Search as soon as everything is loaded.
     wanted: bool,
     found: Load<Found>,
 }
 
-impl ItemTool {
-    /// Takes over clipboard text if it is an item that is not shown yet.
-    pub fn take(&mut self, text: &str, hub: &Hub) -> bool {
-        if text == self.raw || !item::is_item(text) {
-            return false;
+#[derive(Default)]
+pub struct ItemTool {
+    /// The item text that was in the clipboard last.
+    last: String,
+    /// Newest first.
+    checks: VecDeque<Check>,
+    /// Which one is shown.
+    at: usize,
+    stats: Load<Stats>,
+    in_person: bool,
+}
+
+impl Check {
+    fn new(raw: &str, item: Item, base: Option<String>) -> Check {
+        let normal = item.rarity == "Normal";
+        Check {
+            raw: raw.into(),
+            base,
+            lines: Vec::new(),
+            needed: 0,
+            only_base: normal,
+            at_level: normal && item.level.is_some_and(|l| l >= 75),
+            wanted: true,
+            found: Load::Empty,
+            item,
         }
-        let Some(it) = item::parse(text) else { return false };
-        self.raw = text.to_string();
-        self.base = match it.rarity.as_str() {
-            "Rare" | "Unique" => Some(it.base.clone()),
-            _ => base_in(&it.name, hub),
-        };
-        self.only_base = it.rarity == "Normal";
-        self.at_level = it.rarity == "Normal" && it.level.is_some_and(|l| l >= 75);
-        self.item = Some(it);
-        self.lines.clear();
-        self.found = Load::Empty;
-        self.wanted = true;
-        if !matches!(self.stats, Load::Ready(_) | Load::Busy(_)) {
-            self.stats = Load::start(Stats::fetch);
-        }
-        self.prepare();
-        true
     }
 
     /// Sets up the conditions once the list of modifiers is there.
-    fn prepare(&mut self) {
-        if let (Some(it), Load::Ready(s)) = (&self.item, &self.stats)
+    fn prepare(&mut self, stats: &Load<Stats>) {
+        if let Load::Ready(s) = stats
             && self.lines.is_empty()
         {
-            self.lines = trade::lines(it, s);
+            self.lines = trade::lines(&self.item, s);
             self.needed = match self.chosen() {
                 n @ 0..=2 => n,
                 n @ 3..=4 => n - 1,
@@ -75,48 +81,127 @@ impl ItemTool {
         self.lines.iter().filter(|l| l.on && matches!(l.what, Some(trade::What::Stat(_)))).count()
     }
 
+    fn query(&self, in_person: bool) -> serde_json::Value {
+        let o = Options {
+            needed: self.needed,
+            base: if self.only_base { self.base.clone() } else { None },
+            level: if self.at_level { self.item.level } else { None },
+            in_person,
+        };
+        trade::query(&self.item, &self.lines, &o)
+    }
+
+    fn search(&mut self, league: &str, in_person: bool) {
+        let (q, l) = (self.query(in_person), league.to_string());
+        self.found = Load::start(move || trade::search(&l, &q));
+    }
+
+    /// What it is worth in a few characters, for the list.
+    fn worth(&self, hub: &Hub) -> String {
+        if let (Some(p), Some(all)) = (hub.price(&self.item.name), &hub.prices) {
+            return all.show(p.divine);
+        }
+        match &self.found {
+            Load::Busy(_) => "searching".into(),
+            Load::Ready(f) => match (hub.prices.as_ref().and_then(|all| Some((all, middle(&f.offers, all)?.0))), f.offers.first()) {
+                (Some((all, d)), _) => format!("about {}", all.show(d)),
+                (None, Some(o)) => format!("from {} {}", amount(o.amount), short(&o.currency)),
+                (None, None) => "no offers".into(),
+            },
+            _ => String::new(),
+        }
+    }
+}
+
+/// The price in the middle of the cheapest offers in Divine Orbs, and from how many sellers.
+/// Everybody counts once, so that one seller with many cheap offers does not decide it.
+fn middle(offers: &[Offer], prices: &Prices) -> Option<(f64, usize)> {
+    let mut sellers = BTreeSet::new();
+    let own = offers.iter().filter_map(|o| Some((&o.seller, prices.divines(o.amount, &o.currency)?)));
+    let mut all: Vec<f64> = own.filter(|(s, _)| sellers.insert(*s)).map(|x| x.1).collect();
+    all.sort_by(f64::total_cmp);
+    let n = all.len();
+    (n >= SELLERS).then(|| ((all[(n - 1) / 2] + all[n / 2]) / 2.0, n))
+}
+
+/// Offers of the same seller for the same price are one, with their number.
+fn grouped(offers: &[Offer]) -> Vec<(&Offer, usize)> {
+    let mut out: Vec<(&Offer, usize)> = Vec::new();
+    for o in offers {
+        match out.iter_mut().find(|(x, _)| !o.seller.is_empty() && x.seller == o.seller && x.amount == o.amount && x.currency == o.currency) {
+            Some((_, n)) => *n += 1,
+            None => out.push((o, 1)),
+        }
+    }
+    out
+}
+
+impl ItemTool {
+    /// Takes over clipboard text if it is an item that was not copied just before.
+    pub fn take(&mut self, text: &str, hub: &Hub) -> bool {
+        if text == self.last || !item::is_item(text) {
+            return false;
+        }
+        let Some(it) = item::parse(text) else { return false };
+        self.last = text.to_string();
+        if !matches!(self.stats, Load::Ready(_) | Load::Busy(_)) {
+            self.stats = Load::start(Stats::fetch);
+        }
+        // What was found for it before is still there.
+        if let Some(i) = self.checks.iter().position(|c| c.raw == text) {
+            self.at = i;
+            let c = &mut self.checks[i];
+            c.wanted |= matches!(c.found, Load::Empty | Load::Failed(_));
+            return true;
+        }
+        let base = match it.rarity.as_str() {
+            "Rare" | "Unique" => Some(it.base.clone()),
+            _ => base_in(&it.name, hub),
+        };
+        self.add(Check::new(text, it, base));
+        true
+    }
+
+    fn add(&mut self, mut c: Check) {
+        c.prepare(&self.stats);
+        self.checks.push_front(c);
+        self.checks.truncate(KEPT);
+        self.at = 0;
+    }
+
     pub fn poll(&mut self, league: &str) -> bool {
-        let mut any = self.found.poll();
+        let mut any = false;
+        for c in &mut self.checks {
+            any |= c.found.poll();
+        }
         if self.stats.poll() {
             any = true;
-            self.prepare();
+            for c in &mut self.checks {
+                c.prepare(&self.stats);
+            }
         }
-        if self.wanted && !league.is_empty() && !matches!(self.stats, Load::Busy(_)) {
-            self.wanted = false;
+        if let Some(c) = self.checks.get_mut(self.at).filter(|c| c.wanted)
+            && !league.is_empty()
+            && !self.stats.is_busy()
+        {
+            c.wanted = false;
             // Stacks are traded on the exchange, whose prices are known already.
-            if self.item.as_ref().is_some_and(|i| i.rarity != "Currency") {
-                self.search(league);
+            if c.item.rarity != "Currency" {
+                c.search(league, self.in_person);
             }
             any = true;
         }
         any
     }
 
-    fn query(&self) -> Option<serde_json::Value> {
-        let it = self.item.as_ref()?;
-        let o = Options {
-            needed: self.needed,
-            base: if self.only_base { self.base.clone() } else { None },
-            level: if self.at_level { it.level } else { None },
-            in_person: self.in_person,
-        };
-        Some(trade::query(it, &self.lines, &o))
-    }
-
-    fn search(&mut self, league: &str) {
-        let (Some(q), l) = (self.query(), league.to_string()) else { return };
-        self.found = Load::start(move || trade::search(&l, &q));
-    }
-
     pub fn ui(&mut self, ui: &mut Ui, hub: &mut Hub, marks: &mut BTreeMap<String, Verdict>) {
-        let Some(it) = &self.item else {
+        let Some(it) = self.checks.get(self.at).map(|c| c.item.clone()) else {
             ui.add_space(8.0);
             ui.label("Point at an item in the game and press Ctrl+C, then open the overlay.");
             ui.add_space(4.0);
             ui.label(theme::dim("With Ctrl+Alt+C the game also copies the tiers of the modifiers."));
             return;
         };
-        let it = it.clone();
         ui.spacing_mut().item_spacing.y = 4.0;
         let all = ui.max_rect();
         if all.width() < 640.0 {
@@ -125,6 +210,7 @@ impl ItemTool {
                 judge(ui, &it, marks);
                 self.conditions(ui, hub, &it);
                 self.prices(ui, hub, &it);
+                self.before(ui, hub);
             });
             return;
         }
@@ -139,7 +225,10 @@ impl ItemTool {
             judge(ui, &it, marks);
             self.conditions(ui, hub, &it);
         });
-        column("right", Rect::from_min_max(pos2(x + 8.0, all.min.y), all.max), &mut |ui| self.prices(ui, hub, &it));
+        column("right", Rect::from_min_max(pos2(x + 8.0, all.min.y), all.max), &mut |ui| {
+            self.prices(ui, hub, &it);
+            self.before(ui, hub);
+        });
     }
 
     fn prices(&mut self, ui: &mut Ui, hub: &mut Hub, it: &Item) {
@@ -152,10 +241,10 @@ impl ItemTool {
                 self.start(hub);
             }
             if ui.button("Open on trade site").on_hover_text("To buy something, sign in there").clicked() {
-                let url = match (&self.found, self.query()) {
-                    (Load::Ready(f), _) => f.link.clone(),
-                    (_, Some(q)) => trade::link(&hub.league, &format!("?q={}", crate::net::encode(&q.to_string()))),
-                    _ => trade::link(&hub.league, ""),
+                let c = &self.checks[self.at];
+                let url = match &c.found {
+                    Load::Ready(f) => f.link.clone(),
+                    _ => trade::link(&hub.league, &format!("?q={}", crate::net::encode(&c.query(self.in_person).to_string()))),
                 };
                 hub.act.push(Action::Web(url));
             }
@@ -168,7 +257,33 @@ impl ItemTool {
         if hub.league.is_empty() {
             hub.act.push(Action::Say("The league is not known yet. Choose one in Settings.".into()));
         } else {
-            self.search(&hub.league);
+            self.checks[self.at].search(&hub.league, self.in_person);
+        }
+    }
+
+    /// The items that were checked before. A click brings one back with what was found for it.
+    fn before(&mut self, ui: &mut Ui, hub: &Hub) {
+        if self.checks.len() < 2 {
+            return;
+        }
+        ui.add_space(14.0);
+        theme::heading(ui, "Checked before");
+        for (i, c) in self.checks.iter().enumerate().filter(|(i, _)| *i != self.at) {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+            theme::name(&resp, &format!("{} {i}", c.item.name));
+            if resp.hovered() {
+                theme::rect(ui.painter(), r, SLATE);
+            }
+            let (p, y) = (ui.painter(), r.center().y);
+            let x = p.text(pos2(r.max.x - 8.0, y), Align2::RIGHT_CENTER, c.worth(hub), theme::body(15.0), ASH).min.x;
+            let end = theme::line(p, pos2(r.min.x + 8.0, y), x - 10.0, &c.item.name, theme::medium(16.0), reader::color(c.item.kind()));
+            if c.item.base != c.item.name && end + 40.0 < x {
+                theme::line(p, pos2(end + 8.0, y), x - 10.0, &c.item.base, theme::body(15.0), ASH);
+            }
+            if resp.clicked() {
+                self.at = i;
+                return;
+            }
         }
     }
 
@@ -182,7 +297,7 @@ impl ItemTool {
             }
             ui.add_space(6.0);
         }
-        let target = [Some(&it.name), self.base.as_ref(), Some(&it.class)]
+        let target = [Some(&it.name), self.checks[self.at].base.as_ref(), Some(&it.class)]
             .into_iter()
             .flatten()
             .find_map(|n| hub.index.by_label(n).map(|e| (e.label.clone(), e.slug.clone())));
@@ -205,21 +320,22 @@ impl ItemTool {
                 ui.colored_label(theme::EMBER, e);
                 if ui.button("Try again").clicked() {
                     self.stats = Load::start(Stats::fetch);
-                    self.wanted = true;
+                    self.checks[self.at].wanted = true;
                 }
             }
             Load::Busy(_) => theme::spinner(ui, "Loading the modifier list of the trade site"),
             _ => {}
         }
         let mut go = false;
-        let before = self.chosen();
-        for (i, l) in self.lines.iter_mut().enumerate() {
+        let c = &mut self.checks[self.at];
+        let before = c.chosen();
+        for (i, l) in c.lines.iter_mut().enumerate() {
             go |= condition(ui, i, l);
         }
-        let n = self.chosen();
+        let n = c.chosen();
         if n != before {
             // Keep the same distance from "all of them".
-            self.needed = (n + self.needed).saturating_sub(before).clamp(n.min(1), n);
+            c.needed = (n + c.needed).saturating_sub(before).clamp(n.min(1), n);
         }
         ui.add_space(4.0);
         if n > 1 {
@@ -227,21 +343,21 @@ impl ItemTool {
                 ui.label("At least");
                 for (icon, hint, d) in [(theme::icon::MINUS, "Fewer", -1isize), (theme::icon::PLUS, "More", 1)] {
                     if d > 0 {
-                        ui.label(theme::strong(self.needed.to_string()));
+                        ui.label(theme::strong(c.needed.to_string()));
                     }
                     if theme::icon_button(ui, icon, hint, false).clicked() {
-                        self.needed = self.needed.saturating_add_signed(d).clamp(1, n);
+                        c.needed = c.needed.saturating_add_signed(d).clamp(1, n);
                     }
                 }
                 ui.label(format!("of the {n} chosen modifiers"));
             });
         }
         let gear = it.level.is_some() && it.rarity != "Unique";
-        if gear && let Some(b) = &self.base {
-            ui.checkbox(&mut self.only_base, format!("Only {b}"));
+        if gear && let Some(b) = &c.base {
+            ui.checkbox(&mut c.only_base, format!("Only {b}"));
         }
         if let Some(l) = it.level.filter(|_| gear) {
-            ui.checkbox(&mut self.at_level, format!("Item level {l} or higher"));
+            ui.checkbox(&mut c.at_level, format!("Item level {l} or higher"));
         }
         ui.checkbox(&mut self.in_person, "Also offers without instant buyout");
         if go {
@@ -251,7 +367,7 @@ impl ItemTool {
 
     fn offers(&self, ui: &mut Ui, hub: &Hub) {
         ui.add_space(6.0);
-        let f = match &self.found {
+        let f = match &self.checks[self.at].found {
             Load::Empty => return,
             Load::Busy(_) => return theme::spinner(ui, "Asking the trade site"),
             Load::Failed(e) => {
@@ -265,15 +381,24 @@ impl ItemTool {
             return;
         }
         theme::heading(ui, &format!("{} offers, cheapest first", f.total));
+        if let Some(all) = &hub.prices
+            && let Some((d, n)) = middle(&f.offers, all)
+        {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(format!("About {}", all.show(d))).font(theme::medium(17.0)).color(BONE));
+                ui.label(theme::small(format!("in the middle of the {n} cheapest sellers")));
+            });
+        }
         let now = sys::unix_now();
-        for o in &f.offers {
+        for (o, n) in grouped(&f.offers) {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
             if resp.hovered() {
                 theme::rect(ui.painter(), r, SLATE);
             }
             let p = ui.painter();
             let y = r.center().y;
-            let text = format!("{} {}", amount(o.amount), short(&o.currency));
+            let times = if n > 1 { format!("  ×{n}") } else { String::new() };
+            let text = format!("{} {}{times}", amount(o.amount), short(&o.currency));
             let g = p.text(pos2(r.min.x + 8.0, y), Align2::LEFT_CENTER, text, theme::medium(16.0), BONE);
             // The same in another unit, if the seller asks for an unusual currency.
             if let Some(all) = &hub.prices
@@ -289,7 +414,8 @@ impl ItemTool {
                 for m in &o.mods {
                     ui.colored_label(reader::color(Kind::Magic), m);
                 }
-                ui.label(theme::small(format!("Sold by {}", o.seller)));
+                let more = if n > 1 { format!(", who has {n} for this price") } else { String::new() };
+                ui.label(theme::small(format!("Sold by {}{more}", o.seller)));
             });
         }
     }
@@ -464,4 +590,52 @@ fn condition(ui: &mut Ui, i: usize, l: &mut Line) -> bool {
         l.on = true;
     }
     resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offer(seller: &str, amount: f64, currency: &str) -> Offer {
+        Offer { amount, currency: currency.into(), seller: seller.into(), listed: 0, level: 80, mods: Vec::new() }
+    }
+
+    #[test]
+    fn one_seller_does_not_decide() {
+        let prices = Prices::rates(100.0, 20.0);
+        let mut all = vec![offer("a", 1.0, "exalted"), offer("a", 1.0, "exalted"), offer("a", 2.0, "exalted"), offer("b", 1.0, "divine"), offer("c", 40.0, "chaos")];
+        assert_eq!(middle(&all, &prices), None);
+        // Nobody knows what this is worth.
+        all.push(offer("d", 1.0, "unknown"));
+        assert_eq!(middle(&all, &prices), None);
+        all.push(offer("e", 3.0, "divine"));
+        assert_eq!(middle(&all, &prices), Some((1.5, 4)));
+        all.push(offer("f", 9.0, "divine"));
+        assert_eq!(middle(&all, &prices), Some((2.0, 5)));
+        let g: Vec<_> = grouped(&all).into_iter().map(|(o, n)| (o.seller.as_str(), n)).collect();
+        assert_eq!(g, [("a", 2), ("a", 1), ("b", 1), ("c", 1), ("d", 1), ("e", 1), ("f", 1)]);
+    }
+
+    #[test]
+    fn results_reach_their_item() {
+        let mut t = ItemTool::default();
+        let check = |n: usize| {
+            let raw = format!("Item Class: Rings\nRarity: Rare\nRing {n}\nGold Ring\n--------\nItem Level: 80\n");
+            let mut c = Check::new(&raw, item::parse(&raw).unwrap(), None);
+            c.wanted = false;
+            c
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut first = check(0);
+        first.found = Load::Busy(rx);
+        t.add(first);
+        t.add(check(1));
+        tx.send(Ok(Found { total: 5, offers: Vec::new(), link: String::new() })).unwrap();
+        assert!(t.poll("X") && t.at == 0 && t.checks[0].found.is_empty());
+        assert_eq!(t.checks[1].found.ready().map(|f| f.total), Some(5));
+        for n in 2..20 {
+            t.add(check(n));
+        }
+        assert_eq!((t.checks.len(), t.checks[0].item.name.as_str()), (KEPT, "Ring 19"));
+    }
 }
