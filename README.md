@@ -322,8 +322,9 @@ character is noticed at level 2.
 
 Below that are the permanent bonuses: passive points, spirit, resistances and so on. The game writes most
 of them into its log when you get them, and then they are ticked by themselves. Click the others, and
-click again to take a tick away. The bonus of the area that you are in is marked, and the window warns when an area is too low for full
-experience. "New character" clears both lists.
+click again to take a tick away. The bonus of the area that you are in is marked, and the window warns when an area is too low
+or too high for full experience. The percentage is about right, not exact: the game does not publish how it counts.
+"New character" clears both lists.
 
 ### Maps
 

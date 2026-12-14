@@ -257,6 +257,18 @@ impl Tail {
     }
 }
 
+/// About how much of the experience of an area a character gets, in percent, and by how many
+/// levels the area is too low (negative) or too high. Nobody outside knows the real formula. This
+/// is the one that players worked out: an area may be a few levels too high, but every level
+/// that it is too low costs something.
+pub fn experience(level: u32, area: u32) -> (u32, i32) {
+    let gap = area as i32 - level as i32;
+    let off = if gap > 0 { (gap - 3 - level as i32 / 16).max(0) } else { gap };
+    let own = f64::from(level) + 5.0;
+    let part = (own / (own + f64::from(off.abs()).powf(2.5))).powf(1.3);
+    (((part * 100.0).round() as u32).max(1), off)
+}
+
 /// The lines that are text.
 pub fn each(lines: &[u8]) -> impl Iterator<Item = &str> {
     lines.split(|b| *b == b'\n').filter_map(|l| std::str::from_utf8(l).ok())
@@ -439,6 +451,16 @@ impl Journey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn experience_by_level() {
+        assert_eq!([experience(20, 20), experience(20, 24), experience(50, 56)], [(100, 0); 3]);
+        assert_eq!([experience(20, 18).1, experience(20, 26).1, experience(50, 58).1], [-2, 2, 2]);
+        // (25 / (25 + 2^2.5))^1.3
+        assert_eq!((experience(20, 18).0, experience(20, 26).0), (77, 77));
+        assert_eq!(experience(20, 19).0, 95);
+        assert_eq!(experience(2, 90).0, 1);
+    }
 
     #[test]
     fn follows_the_log() {

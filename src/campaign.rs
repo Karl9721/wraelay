@@ -2,7 +2,7 @@
 //! where the character is now.
 
 use crate::{
-    game::{AREAS, Journey, Log},
+    game::{self, AREAS, Journey, Log},
     hub::Hub,
     route::{self, Marks, STEPS},
     theme::{self, ASH, BONE, CANDLE, MOSS, SLATE, icon},
@@ -331,11 +331,14 @@ impl Campaign {
                 ui.label(theme::dim(format!("level {}", l.area_level)));
             }
             if l.level > 0 {
-                // Monsters further away than this give less experience.
-                let safe = 3 + l.level / 16;
                 ui.label(theme::dim(format!("{}, level {}", l.name, l.level)));
-                if l.area_level + safe < l.level && !AREAS.get(l.area.as_str()).is_some_and(|a| a.town) {
-                    ui.label(RichText::new("too low for full experience").color(CANDLE));
+                // How it is in maps is not known.
+                let story = AREAS.get(l.area.as_str()).is_some_and(|a| !a.town && (1..=6).contains(&a.act)) && l.area.starts_with('G');
+                let (part, off) = game::experience(l.level, l.area_level);
+                if story && part < 100 {
+                    let n = off.unsigned_abs();
+                    let text = format!("about {part}% experience, {n} level{} too {}", if n == 1 { "" } else { "s" }, if off < 0 { "low" } else { "high" });
+                    ui.label(RichText::new(text).color(if part < 90 { CANDLE } else { ASH }));
                 }
             }
         });
