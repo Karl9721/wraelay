@@ -62,12 +62,12 @@ is short.
 
 ## Installation
 
-1. Download `wraelay-1.3.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
+1. Download `wraelay-1.4.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
    it, anywhere:
 
    ```sh
-   tar -xf wraelay-1.3.0-linux-x86_64.tar.xz
-   cd wraelay-1.3.0-linux-x86_64
+   tar -xf wraelay-1.4.0-linux-x86_64.tar.xz
+   cd wraelay-1.4.0-linux-x86_64
    ```
 
 2. Run the installer inside your desktop session, as your normal user and without `sudo`:
@@ -190,7 +190,7 @@ Steps, each with its check:
 
    | Command | Expected |
    | --- | --- |
-   | `~/.local/bin/wraelay version` | `wraelay 1.3.0`, or newer |
+   | `~/.local/bin/wraelay version` | `wraelay 1.4.0`, or newer |
    | `niri validate`, only on niri | `config is valid` |
    | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass`. On other desktops than niri and GNOME `Key` stays `warn` |
    | `~/.local/bin/wraelay show; sleep 1; ~/.local/bin/wraelay status` | `running (process …, … MB), open` |
@@ -296,6 +296,13 @@ modifiers. Point at an offer to see the whole item.
 "Open on trade site" opens the same search on pathofexile.com. To buy, sign in there once; the browser
 of the overlay remembers it.
 
+Above the offers is the price in the middle of the cheapest sellers, because a single very low price is often
+not meant seriously. Everybody counts once there, and equal offers of one seller are one line. Below are the
+items that you checked before: click one to see it again with its prices, without a new search.
+
+With Ctrl+Alt+C you also see how good the item is: the tier of each modifier, how high it rolled between the
+lowest and the highest of that tier, and how many prefixes and suffixes are still free.
+
 The trade site allows only a few searches per minute. If you ask too fast, the overlay says how long to
 wait and does not ask before that.
 
@@ -328,8 +335,8 @@ or too high for full experience. The percentage is about right, not exact: the g
 
 ### Maps
 
-Counts the maps since the game was started: how long each one took, how often you died in it, and the levels
-that you gained. Time in town and in your hideout does not count, and coming back to the same map goes on
+Counts the maps since you began to play: how long each one took, how often you died in it, and the levels
+that you gained. When the game crashes or you restart it within an hour, the count goes on. "Start again" clears it. Time in town and in your hideout does not count, and coming back to the same map goes on
 with it. Pin the window to see the clock of the current map while you play.
 
 ### Trade

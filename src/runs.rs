@@ -17,6 +17,8 @@ use std::{
 
 /// The log writes nothing while nothing happens. After this long the game may be gone.
 const SILENCE: u64 = 45 * 60;
+/// When the game starts again within this time, the same session goes on.
+const BREAK: u64 = 60 * 60;
 /// More messages than this are not kept.
 const MESSAGES: usize = 40;
 
@@ -60,13 +62,15 @@ struct Message {
     wish: Option<Wish>,
 }
 
-/// Everything since the game was started last.
+/// Everything since the player began to play, also when the game was restarted in between.
 pub struct Session {
     tail: Tail,
     /// Knows which character is the player's own.
     me: Log,
     start: u64,
     last: u64,
+    /// When the player cleared the list last.
+    after: u64,
     runs: Vec<Run>,
     /// Since when the player is in the newest run or in one that was entered again.
     inside: Option<(usize, u64)>,
@@ -76,8 +80,8 @@ pub struct Session {
 }
 
 impl Session {
-    fn open(game: &Path) -> Session {
-        Session { tail: Tail::open(game), me: Log::open(game), start: 0, last: 0, runs: Vec::new(), inside: None, deaths: 0, levels: 0, messages: VecDeque::new() }
+    fn open(game: &Path, after: u64) -> Session {
+        Session { after, tail: Tail::open(game), me: Log::open(game), start: 0, last: 0, runs: Vec::new(), inside: None, deaths: 0, levels: 0, messages: VecDeque::new() }
     }
 
     /// Reads what was added since the last time. Returns true if something is different now.
@@ -98,6 +102,17 @@ impl Session {
         self.inside = None;
     }
 
+    /// Counts from this time on, with the map that the player is in.
+    fn clear(&mut self, time: u64) {
+        self.after = time;
+        let here = self.inside.map(|(i, _)| self.runs.swap_remove(i));
+        self.begin(time);
+        if let Some(r) = here {
+            self.runs.push(Run { seconds: 0, deaths: 0, left: time, ..r });
+            self.inside = Some((0, time));
+        }
+    }
+
     /// The player left the area at this time.
     fn leave(&mut self, time: u64) {
         if let Some((i, since)) = self.inside.take()
@@ -110,12 +125,16 @@ impl Session {
 
     fn line(&mut self, l: &str) -> bool {
         let Some(time) = l.get(..19).and_then(sys::parse_time) else { return false };
+        // The log is read from its beginning when the overlay starts.
+        if self.start > 0 && self.last <= self.after && time > self.after {
+            self.clear(self.after);
+        }
         // `2026/12/13 12:00:00 ***** LOG FILE OPENING *****`, with or without more in front.
         if game::is_login(l) {
             self.me.line(l);
             // The time of the line before, because the game may have been closed for days.
             self.leave(self.last);
-            if l.contains("***** LOG FILE OPENING") {
+            if l.contains("***** LOG FILE OPENING") && (self.start == 0 || time.saturating_sub(self.last) >= BREAK) {
                 self.begin(time);
             }
             self.last = time;
@@ -220,9 +239,13 @@ pub struct Runs {
     looked: Option<Instant>,
     /// The minute that the ages of the messages were drawn for.
     minute: u64,
+    /// The list is cleared only after a second click.
+    clear: Option<Instant>,
 }
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
+/// So long a first click on "Start again" counts.
+const SURE: Duration = Duration::from_secs(4);
 
 impl Runs {
     /// How long it takes until the log should be read again.
@@ -235,13 +258,13 @@ impl Runs {
     }
 
     /// Follows the log file while one of the windows is visible.
-    pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>, clock: bool) -> bool {
+    pub fn follow(&mut self, game: impl FnOnce() -> Option<PathBuf>, clock: bool, after: u64) -> bool {
         if self.looked.is_some_and(|t| t.elapsed() < self.look_in()) {
             return false;
         }
         self.looked = Some(Instant::now());
         if self.session.is_none() {
-            self.session = game().as_deref().map(Session::open);
+            self.session = game().as_deref().map(|g| Session::open(g, after));
         }
         let Some(s) = &mut self.session else { return false };
         let minute = sys::unix_now() / 60;
@@ -266,8 +289,24 @@ impl Runs {
         None
     }
 
-    pub fn maps_ui(&self, ui: &mut Ui, pins: bool) {
-        let Some(s) = self.ready(ui) else { return };
+    /// `after` is when the list was cleared last, which is kept for the next start.
+    pub fn maps_ui(&mut self, ui: &mut Ui, pins: bool, after: &mut u64) {
+        if self.list(ui, pins) {
+            if self.clear.take().is_some_and(|t| t.elapsed() < SURE) {
+                *after = sys::local_now();
+                if let Some(s) = &mut self.session {
+                    s.clear(*after);
+                }
+            } else {
+                self.clear = Some(Instant::now());
+                ui.ctx().request_repaint_after(SURE);
+            }
+        }
+    }
+
+    /// Returns true if the player wants to clear the list.
+    fn list(&self, ui: &mut Ui, pins: bool) -> bool {
+        let Some(s) = self.ready(ui) else { return false };
         let now = sys::local_now();
         if let Some((i, _)) = s.inside {
             let r = &s.runs[i];
@@ -290,13 +329,19 @@ impl Runs {
         }
         ui.label(about.join(",  "));
         if pins {
-            return;
+            return false;
         }
-        ui.label(theme::small(format!("Since the game was started {} ago. Time in town and in the hideout does not count.", sys::span(now.saturating_sub(s.start)))));
+        ui.label(theme::small(format!("Since {} ago. Time in town and in the hideout does not count.", sys::span(now.saturating_sub(s.start)))));
+        let mut clear = false;
+        if !s.runs.is_empty() {
+            ui.add_space(4.0);
+            let sure = self.clear.is_some_and(|t| t.elapsed() < SURE);
+            clear = ui.button(if sure { "Click again to clear" } else { "Start again" }).on_hover_text("Clears the list and counts from now on").clicked();
+        }
         ui.add_space(8.0);
         if s.runs.is_empty() {
             ui.label(theme::dim("No maps yet. They appear here by themselves when you enter one."));
-            return;
+            return clear;
         }
         theme::heading(ui, "Maps, newest first");
         ui.add_space(2.0);
@@ -320,6 +365,7 @@ impl Runs {
             let end = theme::line(p, pos2(at.min.x + 8.0, y), right - 190.0, r.name(), theme::medium(16.0), color);
             p.text(pos2(end + 10.0, y), Align2::LEFT_CENTER, format!("level {}", r.level), theme::body(15.0), ASH);
         });
+        clear
     }
 
     pub fn trade_ui(&self, ui: &mut Ui, hub: &mut Hub, pins: bool) {
@@ -391,7 +437,11 @@ mod tests {
     use super::*;
 
     fn session(text: &str) -> Session {
-        let mut s = Session::open(Path::new("/nowhere"));
+        session_after(text, 0)
+    }
+
+    fn session_after(text: &str, after: u64) -> Session {
+        let mut s = Session::open(Path::new("/nowhere"), after);
         for l in text.lines() {
             s.line(l);
         }
@@ -432,6 +482,32 @@ mod tests {
     fn another_login_ends_the_map() {
         let s = session(&(area("10:00:00", 79, "MapAcademy", 5) + &said("10:02:00", "anything") + &said("18:00:00", "Connected to fra.login.pathofexile2.com in 32ms.")));
         assert_eq!((s.runs[0].seconds, s.inside), (120, None));
+    }
+
+    /// After a crash the evening goes on, but the next day is a new one.
+    #[test]
+    fn restart_of_the_game() {
+        let start = |time: &str| format!("2026/12/13 {time} ***** LOG FILE OPENING *****\r\n");
+        let text = start("09:59:00") + &area("10:00:00", 79, "MapAcademy", 5) + &said("10:02:00", "anything") + &start("10:12:00") + &area("10:13:00", 65, "HideoutBird", 1) + &area("10:14:00", 79, "MapAugury", 6);
+        let s = session(&text);
+        assert_eq!(s.runs.iter().map(|r| r.seconds).collect::<Vec<_>>(), [120, 0]);
+        let s = session(&(text + &start("12:20:00")));
+        assert!(s.runs.is_empty() && s.start == sys::parse_time("2026/12/13 12:20:00").unwrap());
+    }
+
+    #[test]
+    fn cleared_by_hand() {
+        let text = area("10:00:00", 79, "MapAcademy", 5) + &area("10:05:00", 79, "MapAugury", 6);
+        let more = said("10:08:00", ": Abc has been slain.") + &area("10:09:00", 65, "HideoutBird", 1);
+        let at = sys::parse_time("2026/12/13 10:07:00").unwrap();
+        let mut live = session(&text);
+        live.clear(at);
+        more.lines().for_each(|l| _ = live.line(l));
+        // The same after the overlay was restarted and reads the whole log.
+        for s in [live, session_after(&(text + &more), at)] {
+            assert_eq!(s.runs.iter().map(|r| (r.code.as_str(), r.seconds, r.deaths)).collect::<Vec<_>>(), [("MapAugury", 120, 1)]);
+            assert_eq!((s.start, s.deaths), (at, 1));
+        }
     }
 
     #[test]

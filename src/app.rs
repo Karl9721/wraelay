@@ -376,7 +376,7 @@ impl App {
         }
         if self.visible(Maps) || self.visible(Trade) {
             let (dir, clock) = (&self.store.cfg.game_dir, self.visible(Maps));
-            any |= self.runs.follow(|| game::dir(dir), clock);
+            any |= self.runs.follow(|| game::dir(dir), clock, self.store.state.maps_after);
         }
         any |= self.tend_files();
         any |= self.tend_guests();
@@ -945,7 +945,7 @@ impl App {
                 Item => self.item.ui(ui, &mut self.hub, &mut self.store.state.map_mods),
                 Exchange => self.market.ui(ui, &mut self.hub, pins),
                 Campaign => self.campaign.ui(ui, &mut self.hub, &mut self.store.state.campaign, &mut self.store.state.story, pins),
-                Maps => self.runs.maps_ui(ui, pins),
+                Maps => self.runs.maps_ui(ui, pins, &mut self.store.state.maps_after),
                 Trade => self.runs.trade_ui(ui, &mut self.hub, pins),
                 Regex => self.regex.ui(ui, &mut self.hub, &mut self.store.state.regex, pins),
                 Notes => self.notes.ui(ui, &mut self.store.state, pins),
