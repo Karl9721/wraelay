@@ -542,6 +542,11 @@ fn judge(ui: &mut Ui, it: &Item, marks: &mut BTreeMap<String, Verdict>) {
     ui.add_space(6.0);
 }
 
+/// "T4 suffix, roll 75%" becomes "T4 S 75%".
+fn short_note(note: &str) -> String {
+    note.replace("prefix", "P").replace("suffix", "S").replace(", roll ", " ").replace("roll ", "")
+}
+
 fn is_for_maps(it: &Item) -> bool {
     matches!(it.class.as_str(), "Waystones" | "Tablet" | "Tablets")
 }
@@ -557,14 +562,24 @@ fn condition(ui: &mut Ui, i: usize, l: &mut Line) -> bool {
         (_, Some(_)) => reader::color(Kind::Magic),
         _ => BONE,
     };
-    let mut job = egui::text::LayoutJob::default();
-    job.wrap.max_width = w - FIELD - 44.0;
     let part = |c| egui::TextFormat { font_id: theme::body(16.0), color: c, ..Default::default() };
-    job.append(&l.text, 0.0, part(color));
-    if !l.note.is_empty() {
-        job.append(&l.note, 8.0, part(ASH));
+    let layout = |note: &str| {
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = w - FIELD - 44.0;
+        job.append(&l.text, 0.0, part(color));
+        if !note.is_empty() {
+            job.append(note, 8.0, part(ASH));
+        }
+        ui.painter().layout_job(job)
+    };
+    let mut g = layout(&l.note);
+    // In a narrow window the short form of the note often still fits on the line.
+    if g.rows.len() > 1 {
+        let short = layout(&short_note(&l.note));
+        if short.rows.len() < g.rows.len() {
+            g = short;
+        }
     }
-    let g = ui.painter().layout_job(job);
     let (r, resp) = ui.allocate_exact_size(vec2(w, (g.size().y + 11.0).max(30.0)), Sense::click());
     if resp.hovered() && known {
         theme::rect(ui.painter(), r, Color32::from_rgb(0x24, 0x28, 0x2b));
@@ -595,6 +610,14 @@ fn condition(ui: &mut Ui, i: usize, l: &mut Line) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_notes() {
+        assert_eq!(short_note("T4 suffix, roll 75%"), "T4 S 75%");
+        assert_eq!(short_note("T1 prefix"), "T1 P");
+        assert_eq!(short_note("roll 3%"), "3%");
+        assert_eq!(short_note("implicit"), "implicit");
+    }
 
     fn offer(seller: &str, amount: f64, currency: &str) -> Offer {
         Offer { amount, currency: currency.into(), seller: seller.into(), listed: 0, level: 80, mods: Vec::new() }

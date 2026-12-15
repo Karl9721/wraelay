@@ -115,6 +115,8 @@ impl Tool {
 
 pub struct App {
     pub open: bool,
+    /// Pinned windows are out of sight until the overlay is opened again (`wraelay pins`).
+    pub pins_hidden: bool,
     pub quit: bool,
     /// Start the updated program, with this command.
     pub restart: Option<&'static str>,
@@ -182,6 +184,7 @@ impl App {
         let files = if store.state.pob_files && !pobfiles::complete() { guest::pob(&store.cfg).filter(|l| pobfiles::knows(&l.program)).map(|l| Install::start(&l.program)) } else { None };
         App {
             open: false,
+            pins_hidden: false,
             quit: false,
             restart: None,
             update: Updater::default(),
@@ -245,6 +248,7 @@ impl App {
                 None => return format!("unknown tool: {rest}"),
             },
             "hide" => self.open = false,
+            "pins" => self.pins_hidden = !self.pins_hidden && !self.open,
             "quit" => self.quit = true,
             "search" if !rest.is_empty() => {
                 (self.open, self.focus_search) = (true, true);
@@ -270,6 +274,7 @@ impl App {
     }
 
     pub fn opened(&mut self) {
+        self.pins_hidden = false;
         self.focus_search = true;
         self.typing = None;
         self.guests.iter_mut().for_each(|g| g.show(true));
@@ -384,7 +389,7 @@ impl App {
     }
 
     fn visible(&self, t: Tool) -> bool {
-        self.store.state.windows.get(t.key()).is_some_and(|w| w.open && (self.open || w.pinned))
+        self.store.state.windows.get(t.key()).is_some_and(|w| w.open && (self.open || w.pinned && !self.pins_hidden))
     }
 
     /// Looks after the download for Path of Building. Returns true if something changed.
@@ -648,6 +653,9 @@ impl App {
 
     /// Bounding box of everything that stays visible while the overlay is closed.
     pub fn pinned_area(&self) -> Option<Rect> {
+        if self.pins_hidden {
+            return None;
+        }
         let mut area = Rect::NOTHING;
         for w in self.store.state.windows.values().filter(|w| w.open && w.pinned) {
             if let Some([x, y, w, h]) = w.rect {
@@ -661,6 +669,9 @@ impl App {
     }
 
     pub fn pins_ui(&mut self, ui: &mut Ui) {
+        if self.pins_hidden {
+            return;
+        }
         self.windows(ui.ctx(), true);
         self.rings(ui.ctx());
     }

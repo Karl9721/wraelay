@@ -62,12 +62,12 @@ is short.
 
 ## Installation
 
-1. Download `wraelay-1.4.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
+1. Download `wraelay-1.5.0-linux-x86_64.tar.xz` from the [newest release](https://github.com/Karl9721/wraelay/releases/latest) and unpack
    it, anywhere:
 
    ```sh
-   tar -xf wraelay-1.4.0-linux-x86_64.tar.xz
-   cd wraelay-1.4.0-linux-x86_64
+   tar -xf wraelay-1.5.0-linux-x86_64.tar.xz
+   cd wraelay-1.5.0-linux-x86_64
    ```
 
 2. Run the installer inside your desktop session, as your normal user and without `sudo`:
@@ -190,7 +190,7 @@ Steps, each with its check:
 
    | Command | Expected |
    | --- | --- |
-   | `~/.local/bin/wraelay version` | `wraelay 1.4.0`, or newer |
+   | `~/.local/bin/wraelay version` | `wraelay 1.5.0`, or newer |
    | `niri validate`, only on niri | `config is valid` |
    | `~/.local/bin/wraelay doctor --json` | no `fail`, and `Key` and `Path of Building` are `pass`. On other desktops than niri and GNOME `Key` stays `warn` |
    | `~/.local/bin/wraelay show; sleep 1; ~/.local/bin/wraelay status` | `running (process …, … MB), open` |
@@ -392,6 +392,7 @@ the overlay with the new values.
 wraelay toggle [TOOL]    open or close the overlay, or one tool in it
 wraelay show [TOOL]      open the overlay
 wraelay hide             close it
+wraelay pins             hide the pinned windows, or show them again
 wraelay search TEXT      open it with a search
 wraelay page NAME        open a poe2db page, for example: wraelay page Chaos Orb
 wraelay open URL         open a website in the overlay
@@ -413,6 +414,9 @@ So a tool can have its own key. On niri, add it to the `binds` section of your c
 ```
 Mod+N { spawn "/home/YOU/.local/bin/wraelay" "toggle" "notes"; }
 ```
+
+The same way a key can hide the pinned windows while you play, for example `Mod+H { spawn "/home/YOU/.local/bin/wraelay" "pins"; }`.
+They come back with the same key, or when you open the overlay.
 
 ## Files
 

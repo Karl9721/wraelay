@@ -13,7 +13,7 @@ use std::{
 pub const RELEASES: &str = "https://github.com/Karl9721/wraelay/releases";
 
 /// What is new, for the message after an update.
-pub const NEWS: &str = "New: the item check shows how high modifiers rolled, what similar items cost in the middle and the items you checked before, Maps goes on after a restart of the game, and Campaign says how much experience an area gives.";
+pub const NEWS: &str = "New: the command wraelay pins hides the pinned windows while you play (give it a key, see the README), and notes in a narrow item check are shorter so they stay on one line.";
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const EVERY: Duration = Duration::from_secs(3 * 3600);

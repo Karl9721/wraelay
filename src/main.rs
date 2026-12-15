@@ -58,6 +58,7 @@ Wraelay, an overlay for Path of Exile 2
   wraelay toggle [TOOL]    open or close the overlay, or one tool in it
   wraelay show [TOOL]      open the overlay
   wraelay hide             close it
+  wraelay pins             hide the pinned windows, or show them again
   wraelay search TEXT      open it with a search
   wraelay page NAME        open a poe2db page, for example: wraelay page Chaos Orb
   wraelay open URL         open a website in the overlay
@@ -121,6 +122,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         },
         Some("hide") => drop(ipc::send("hide")?),
+        Some("pins") => drop(ipc::send("pins")?),
         Some("quit") => drop(ipc::quit()?),
         Some("toggle" | "show" | "search" | "page" | "open" | "pob") => {
             let cmd = args.join(" ");
